@@ -1,0 +1,259 @@
+package com.financecontroller.feature.widgets
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import com.financecontroller.core.designsystem.Haptics
+import com.financecontroller.core.domain.model.Bucket
+import com.financecontroller.core.domain.model.TransactionSource
+import com.financecontroller.core.domain.model.TransactionType
+import com.financecontroller.core.domain.util.Money
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** Draft of a transaction recognised in a bank notification, carried inside the prompt's intents. */
+internal data class BankDraft(
+    val promptId: Int,
+    val amountMinor: Long,
+    val merchant: String,
+    val isIncome: Boolean,
+    val balanceMinor: Long,
+    val impulse: Boolean,
+    val firstId: String,
+    val firstLabel: String,
+    val secondId: String,
+    val secondLabel: String,
+) {
+    fun writeTo(intent: Intent): Intent = intent
+        .putExtra("prompt_id", promptId)
+        .putExtra("amount", amountMinor)
+        .putExtra("merchant", merchant)
+        .putExtra("income", isIncome)
+        .putExtra("balance", balanceMinor)
+        .putExtra("impulse", impulse)
+        .putExtra("first_id", firstId)
+        .putExtra("first_label", firstLabel)
+        .putExtra("second_id", secondId)
+        .putExtra("second_label", secondLabel)
+
+    companion object {
+        fun from(intent: Intent): BankDraft? {
+            val amount = intent.getLongExtra("amount", 0L)
+            if (amount <= 0) return null
+            return BankDraft(
+                promptId = intent.getIntExtra("prompt_id", 0),
+                amountMinor = amount,
+                merchant = intent.getStringExtra("merchant").orEmpty(),
+                isIncome = intent.getBooleanExtra("income", false),
+                balanceMinor = intent.getLongExtra("balance", -1L),
+                impulse = intent.getBooleanExtra("impulse", false),
+                firstId = intent.getStringExtra("first_id").orEmpty(),
+                firstLabel = intent.getStringExtra("first_label").orEmpty(),
+                secondId = intent.getStringExtra("second_id").orEmpty(),
+                secondLabel = intent.getStringExtra("second_label").orEmpty(),
+            )
+        }
+    }
+}
+
+/**
+ * Listens to bank push notifications and parses them on-device with offline regex templates.
+ * A recognised payment raises a heads-up prompt whose buttons file it in one tap.
+ */
+class BankNotificationListener : NotificationListenerService() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val recent = ArrayDeque<String>()
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName == packageName || sbn.isOngoing) return
+        if (sbn.packageName !in BANK_PACKAGES) return
+        val extras = sbn.notification?.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
+        val entry = widgetEntryPoint(applicationContext)
+        val parsed = entry.parser().parse(title, text) ?: return
+
+        // Banks often re-post the same notification (grouping, updates); handle each text once.
+        val fingerprint = sbn.packageName + '|' + title + '|' + text
+        synchronized(recent) {
+            if (fingerprint in recent) return
+            recent.addLast(fingerprint)
+            while (recent.size > 30) recent.removeFirst()
+        }
+
+        scope.launch {
+            val currency = entry.settings().settings.first().currencySymbol
+            val shortcuts = if (parsed.isIncome) {
+                listOf("Tutoring" to "Tutoring", "Salary" to "Salary")
+            } else {
+                entry.categories().observeAll().first()
+                    .filter { it.bucket == Bucket.VARIABLE }
+                    .take(2)
+                    .map { it.id to it.name }
+            }
+            val draft = BankDraft(
+                promptId = (System.currentTimeMillis() % Int.MAX_VALUE).toInt().coerceAtLeast(1),
+                amountMinor = parsed.amountMinor,
+                merchant = parsed.merchant.orEmpty(),
+                isIncome = parsed.isIncome,
+                balanceMinor = parsed.balanceMinor ?: -1L,
+                impulse = false,
+                firstId = shortcuts.getOrNull(0)?.first.orEmpty(),
+                firstLabel = shortcuts.getOrNull(0)?.second.orEmpty(),
+                secondId = shortcuts.getOrNull(1)?.first.orEmpty(),
+                secondLabel = shortcuts.getOrNull(1)?.second.orEmpty(),
+            )
+            BankPrompt.show(applicationContext, draft, currency)
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        /** Banking, wallet and SMS apps whose notifications are worth parsing. */
+        val BANK_PACKAGES: Set<String> = setOf(
+            "ru.sberbankmobile",
+            "com.idamob.tinkoff.android",
+            "ru.tinkoff.investing",
+            "ru.alfabank.mobile.android",
+            "ru.vtb24.mobilebanking.android",
+            "ru.raiffeisennews",
+            "com.yandex.bank",
+            "ru.yoo.money",
+            "ru.gazprombank.android.mobilebank.app",
+            "ru.rosbank.android",
+            "ru.sovcomcard.halva.v1",
+            "ru.ozon.app.android",
+            "com.openbank",
+            "ru.mts.money",
+            "com.samsung.android.spay",
+            "com.google.android.apps.walletnfcrel",
+            "com.revolut.revolut",
+            "com.wise.android",
+            "com.paypal.android.p2pmobile",
+            "com.samsung.android.messaging",
+            "com.google.android.apps.messaging",
+        )
+    }
+}
+
+internal object BankPrompt {
+
+    private const val CHANNEL_ID = "bank_prompt"
+    const val ACTION_SAVE = "com.financecontroller.action.BANK_SAVE"
+    const val ACTION_TOGGLE_IMPULSE = "com.financecontroller.action.BANK_TOGGLE_IMPULSE"
+    const val EXTRA_CHOICE = "choice"
+
+    fun show(context: Context, draft: BankDraft, currency: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Detected payments", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Asks for a category when a bank notification is recognised"
+            },
+        )
+        val sign = if (draft.isIncome) "+" else "−"
+        val title = sign + Money.format(draft.amountMinor, currency) + if (draft.merchant.isNotBlank()) " · " + draft.merchant else ""
+        val details = buildList {
+            add(if (draft.isIncome) "Tap a source to save" else "Tap a category to save")
+            if (draft.impulse) add("marked as impulse")
+            if (draft.balanceMinor >= 0) add("balance " + Money.format(draft.balanceMinor, currency))
+        }.joinToString(" · ")
+
+        val open = PendingIntent.getActivity(
+            context,
+            draft.promptId,
+            QuickEntryActivity.intent(
+                context,
+                if (draft.isIncome) TransactionType.INCOME else TransactionType.EXPENSE,
+                TransactionSource.NOTIFICATION,
+                draft.amountMinor,
+                draft.merchant,
+                draft.promptId,
+            ),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_finance)
+            .setContentTitle(title)
+            .setContentText(details)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setColor(0xFF2D7BFF.toInt())
+
+        if (draft.firstId.isNotEmpty()) builder.addAction(action(context, draft, 1, draft.firstLabel, ACTION_SAVE, draft.firstId))
+        if (draft.secondId.isNotEmpty()) builder.addAction(action(context, draft, 2, draft.secondLabel, ACTION_SAVE, draft.secondId))
+        if (!draft.isIncome) {
+            builder.addAction(action(context, draft, 3, if (draft.impulse) "Impulse ✓" else "Impulse", ACTION_TOGGLE_IMPULSE, ""))
+        }
+        manager.notify(draft.promptId, builder.build())
+    }
+
+    fun dismiss(context: Context, promptId: Int) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(promptId)
+    }
+
+    private fun action(context: Context, draft: BankDraft, slot: Int, label: String, action: String, choice: String): Notification.Action {
+        val intent = draft.writeTo(Intent(context, BankPromptReceiver::class.java).setAction(action)).putExtra(EXTRA_CHOICE, choice)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            draft.promptId * 4 + slot,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Action.Builder(null, label, pending).build()
+    }
+}
+
+/** Handles the prompt buttons, so a detected payment is filed without opening the app. */
+class BankPromptReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val draft = BankDraft.from(intent) ?: return
+        val appContext = context.applicationContext
+        Haptics(appContext).click()
+        val entry = widgetEntryPoint(appContext)
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                when (intent.action) {
+                    BankPrompt.ACTION_TOGGLE_IMPULSE -> {
+                        val currency = entry.settings().settings.first().currencySymbol
+                        BankPrompt.show(appContext, draft.copy(impulse = !draft.impulse), currency)
+                    }
+                    BankPrompt.ACTION_SAVE -> {
+                        val choice = intent.getStringExtra(BankPrompt.EXTRA_CHOICE).orEmpty()
+                        entry.addTransaction()(
+                            type = if (draft.isIncome) TransactionType.INCOME else TransactionType.EXPENSE,
+                            amountMinor = draft.amountMinor,
+                            categoryId = choice.takeIf { !draft.isIncome && it.isNotEmpty() },
+                            isImpulse = draft.impulse,
+                            merchant = draft.merchant,
+                            source = TransactionSource.NOTIFICATION,
+                            incomeSource = choice.takeIf { draft.isIncome && it.isNotEmpty() },
+                        )
+                        BankPrompt.dismiss(appContext, draft.promptId)
+                    }
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_safe_to_spend">Safe to spend</string>
+    <string name="widget_agenda">Financial agenda</string>
+    <string name="widget_runway">Cash flow runway</string>
+    <string name="widget_allocation">Monthly allocation</string>
+    <string name="widget_safe_to_spend_description">Today\'s allowance with quick expense and income buttons</string>
+    <string name="widget_agenda_description">Upcoming bills with due-date countdowns; tick to mark as paid</string>
+    <string name="widget_runway_description">Projected balance for the next 14 days with cash-gap dates</string>
+    <string name="widget_allocation_description">Fixed, debt, living and impulse spending this month</string>
+    <string name="tile_label">Safe to spend</string>
+    <string name="listener_label">Bank notification parser</string>
+</resources>
