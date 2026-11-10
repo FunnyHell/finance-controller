@@ -1,0 +1,236 @@
+package com.financecontroller.feature.transactions
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.financecontroller.core.designsystem.OneUi
+import com.financecontroller.core.designsystem.SelectableChip
+import com.financecontroller.core.designsystem.SwitchRow
+import com.financecontroller.core.designsystem.VSpace
+import com.financecontroller.core.designsystem.rememberHaptics
+import com.financecontroller.core.domain.model.TransactionSource
+import com.financecontroller.core.domain.model.TransactionType
+import com.financecontroller.core.domain.util.Money
+
+/**
+ * Quick entry sheet body: amount on top, selectors in the middle, a large keypad at the bottom
+ * where the thumb rests. Everything needed to log a purchase fits on one screen without scrolling.
+ */
+@Composable
+fun QuickEntryContent(
+    initialType: TransactionType,
+    source: TransactionSource,
+    onSaved: () -> Unit,
+    modifier: Modifier = Modifier,
+    presetAmountMinor: Long? = null,
+    presetMerchant: String? = null,
+    viewModel: QuickEntryViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(initialType, source, presetAmountMinor, presetMerchant) {
+        viewModel.onIntent(QuickEntryIntent.Start(initialType, source, presetAmountMinor, presetMerchant))
+    }
+    LaunchedEffect(Unit) {
+        viewModel.effects.collect { effect ->
+            if (effect is QuickEntryEffect.Saved) onSaved()
+        }
+    }
+
+    QuickEntryLayout(state = state, onIntent = viewModel::onIntent, modifier = modifier)
+}
+
+@Composable
+private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent) -> Unit, modifier: Modifier = Modifier) {
+    val isExpense = state.type == TransactionType.EXPENSE
+    val accent = if (isExpense) MaterialTheme.colorScheme.primary else OneUi.Positive
+
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SelectableChip("Expense", isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.EXPENSE)) })
+            SelectableChip("Income", !isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.INCOME)) }, selectedColor = OneUi.Positive)
+            Box(Modifier.weight(1f))
+            Text(
+                text = "Left today " + Money.formatCompact(state.remainingTodayMinor, state.currency),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (state.remainingTodayMinor < 0) OneUi.Negative else OneUi.OnSurfaceDim,
+            )
+        }
+        VSpace(10.dp)
+        AmountDisplay(state, accent)
+        VSpace(10.dp)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            state.accounts.forEach { account ->
+                SelectableChip(
+                    text = account.name,
+                    selected = account.id == state.selectedAccountId,
+                    onClick = { onIntent(QuickEntryIntent.SelectAccount(account.id)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        VSpace(8.dp)
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        ) {
+            if (isExpense) {
+                state.categories.forEach { category ->
+                    SelectableChip(
+                        text = category.name,
+                        selected = category.id == state.selectedCategoryId,
+                        onClick = { onIntent(QuickEntryIntent.SelectCategory(category.id)) },
+                        leadingDot = Color(category.colorArgb),
+                    )
+                }
+            } else {
+                QuickEntryState.INCOME_SOURCES.forEach { name ->
+                    SelectableChip(
+                        text = name,
+                        selected = name == state.incomeSource,
+                        onClick = { onIntent(QuickEntryIntent.SelectIncomeSource(name)) },
+                        selectedColor = OneUi.Positive,
+                    )
+                }
+            }
+        }
+
+        if (isExpense) {
+            VSpace(8.dp)
+            SwitchRow(
+                title = "Impulse / emotional spend",
+                checked = state.isImpulse,
+                onCheckedChange = { onIntent(QuickEntryIntent.SetImpulse(it)) },
+                accent = OneUi.Impulse,
+            )
+        }
+        VSpace(10.dp)
+        Keypad(canSave = state.canSave, accent = accent, onIntent = onIntent)
+    }
+}
+
+@Composable
+private fun AmountDisplay(state: QuickEntryState, accent: Color) {
+    val result = state.amountMinor
+    val showsExpression = state.expression.any { it in "+-*" }
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        Text(
+            text = when {
+                state.expression.isEmpty() -> "0"
+                else -> state.expression.replace("*", " × ").replace("+", " + ").replace("-", " − ")
+            },
+            style = MaterialTheme.typography.displayMedium.copy(fontSize = if (state.expression.length > 12) 28.sp else 40.sp),
+            color = if (state.expression.isEmpty()) OneUi.OnSurfaceDim else OneUi.OnSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = when {
+                state.merchant.isNotBlank() && !showsExpression -> state.merchant
+                showsExpression && result != null -> "= " + Money.format(result, state.currency)
+                showsExpression -> "…"
+                else -> state.currency
+            },
+            style = MaterialTheme.typography.titleMedium,
+            color = if (showsExpression && result != null) accent else OneUi.OnSurfaceDim,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Keypad(canSave: Boolean, accent: Color, onIntent: (QuickEntryIntent) -> Unit) {
+    val rows = listOf(
+        listOf("7", "8", "9", "⌫"),
+        listOf("4", "5", "6", "+"),
+        listOf("1", "2", "3", "−"),
+        listOf(".", "0", "×", "OK"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { label ->
+                    val isSave = label == "OK"
+                    val isOperator = label in setOf("+", "−", "×", "⌫")
+                    KeypadKey(
+                        label = label,
+                        background = when {
+                            isSave && canSave -> accent
+                            isSave -> OneUi.SurfaceHigh
+                            isOperator -> OneUi.SurfaceHigh
+                            else -> OneUi.Surface
+                        },
+                        contentColor = when {
+                            isSave && canSave -> Color.White
+                            isSave -> OneUi.OnSurfaceDim
+                            isOperator -> accent
+                            else -> OneUi.OnSurface
+                        },
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            when (label) {
+                                "⌫" -> onIntent(QuickEntryIntent.Backspace)
+                                "OK" -> onIntent(QuickEntryIntent.Save)
+                                "−" -> onIntent(QuickEntryIntent.Key('-'))
+                                "×" -> onIntent(QuickEntryIntent.Key('*'))
+                                else -> onIntent(QuickEntryIntent.Key(label[0]))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeypadKey(
+    label: String,
+    background: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    Box(
+        modifier = modifier
+            .height(58.dp)
+            .clip(OneUi.ChipShape)
+            .background(background)
+            .clickable {
+                haptics.click()
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = contentColor, style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp))
+    }
+}
