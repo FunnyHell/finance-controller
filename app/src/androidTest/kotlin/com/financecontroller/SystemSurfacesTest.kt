@@ -98,10 +98,15 @@ class SystemSurfacesTest {
             AgendaWidgetReceiver::class.java to "Next 30 days",
         )
         val scenario = ActivityScenario.launch(MainActivity::class.java)
-        receivers.forEach { (receiver, _) ->
-            scenario.onActivity { manager.requestPinAppWidget(ComponentName(context, receiver), null, null) }
-            device.wait(Until.findObject(By.text(Pattern.compile("(?i)add( to home screen| automatically)?"))), 8_000)?.click()
-            Thread.sleep(2_000)
+        receivers.forEachIndexed { index, (receiver, _) ->
+            var accepted = false
+            scenario.onActivity { accepted = manager.requestPinAppWidget(ComponentName(context, receiver), null, null) }
+            assertTrue("the launcher must accept the pin request", accepted)
+            val confirm = device.wait(Until.findObject(By.text(Pattern.compile("(?i)add( to home screen| automatically)?"))), 8_000)
+            screenshot("pin-request-${index + 1}")
+            dumpHierarchy("pin-request-${index + 1}")
+            confirm?.click()
+            Thread.sleep(2_500)
         }
         device.pressHome()
         Thread.sleep(6_000)
@@ -124,6 +129,12 @@ class SystemSurfacesTest {
         val directory = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         File(directory).mkdirs()
         device.takeScreenshot(File(directory, "$name.png"))
+    }
+
+    private fun dumpHierarchy(name: String) {
+        val directory = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        File(directory).mkdirs()
+        device.dumpWindowHierarchy(File(directory, "$name.xml"))
     }
 
     private suspend fun <T : Any> waitFor(timeoutMillis: Long = 10_000, probe: suspend () -> T?): T? {

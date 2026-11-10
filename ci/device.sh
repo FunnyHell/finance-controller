@@ -12,7 +12,7 @@ if [ "$module_tests" = "true" ]; then
 fi
 
 ./gradlew :app:connectedDebugAndroidTest --stacktrace || status=1
-find app/build/outputs -name "*.png" -exec cp {} "$out/" \;
+find app/build/outputs \( -name "*.png" -o -name "pin-request-*.xml" \) -exec cp {} "$out/" \;
 adb logcat -d -s AndroidRuntime:E > "$out/instrumented-crash-log.txt"
 
 if adb install -r apk/app-debug.apk; then
