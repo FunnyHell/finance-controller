@@ -94,7 +94,7 @@ class SyncEngine @Inject constructor(
                     discovery.stop()
                     val address = binder.localAddress()?.hostAddress
                     if (network == null || address == null || secrets.key() == null) {
-                        _state.update { it.copy(running = false, wifiBound = false, localAddress = null, peers = emptyList()) }
+                        _state.update { it.copy(running = false, wifiBound = network != null, localAddress = null, peers = emptyList()) }
                         return@collectLatest
                     }
                     try {

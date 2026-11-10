@@ -1,7 +1,17 @@
 package com.financecontroller
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -19,28 +28,31 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.financecontroller.core.designsystem.OneUi
+import com.financecontroller.core.designsystem.OneUiCard
 import com.financecontroller.core.designsystem.SelectableChip
 import com.financecontroller.core.designsystem.rememberHaptics
 import com.financecontroller.core.domain.model.TransactionSource
@@ -73,7 +85,6 @@ private enum class DetailTab(val label: String) {
  * wider windows switch to a navigation rail, and expanded ones (Tab S6 Lite in landscape)
  * show the calendar master pane next to the analytics detail pane.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppShell(widthClass: WindowWidthSizeClass, ledgerFilter: LedgerFilter?, onCloseLedger: () -> Unit) {
     var destinationName by rememberSaveable { mutableStateOf(Destination.HOME.name) }
@@ -83,48 +94,78 @@ fun AppShell(widthClass: WindowWidthSizeClass, ledgerFilter: LedgerFilter?, onCl
     val compact = widthClass == WindowWidthSizeClass.Compact
     val openQuickEntry: (TransactionType) -> Unit = { quickEntryType = it.name }
 
-    Box(Modifier.fillMaxSize().background(OneUi.Black)) {
-        if (ledgerFilter != null) {
-            BackHandler(onBack = onCloseLedger)
-            LedgerScreen(modifier = Modifier.systemBarsPadding(), initialFilter = ledgerFilter, onClose = onCloseLedger)
-        } else if (compact) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    SinglePane(destination, openQuickEntry)
-                }
-                BottomBar(destination) { destinationName = it.name }
-            }
-        } else {
-            Row(Modifier.fillMaxSize().systemBarsPadding()) {
-                Rail(
-                    destinations = if (expanded) listOf(Destination.HOME, Destination.PLAN, Destination.MORE) else Destination.entries,
-                    selected = if (expanded && destination == Destination.FLOW) Destination.HOME else destination,
-                    onSelect = { destinationName = it.name },
-                )
-                Box(Modifier.fillMaxHeight().weight(1f)) {
-                    if (expanded && (destination == Destination.HOME || destination == Destination.FLOW)) {
-                        MasterDetail(openQuickEntry)
-                    } else {
+    Surface(modifier = Modifier.fillMaxSize(), color = OneUi.Black, contentColor = OneUi.OnSurface) {
+        Box(Modifier.fillMaxSize()) {
+            if (ledgerFilter != null) {
+                BackHandler(onBack = onCloseLedger)
+                LedgerScreen(modifier = Modifier.systemBarsPadding(), initialFilter = ledgerFilter, onClose = onCloseLedger)
+            } else if (compact) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
                         SinglePane(destination, openQuickEntry)
+                    }
+                    BottomBar(destination) { destinationName = it.name }
+                }
+            } else {
+                Row(Modifier.fillMaxSize().systemBarsPadding()) {
+                    Rail(
+                        destinations = if (expanded) listOf(Destination.HOME, Destination.PLAN, Destination.MORE) else Destination.entries,
+                        selected = if (expanded && destination == Destination.FLOW) Destination.HOME else destination,
+                        onSelect = { destinationName = it.name },
+                    )
+                    Box(Modifier.fillMaxHeight().weight(1f)) {
+                        if (expanded && (destination == Destination.HOME || destination == Destination.FLOW)) {
+                            MasterDetail(openQuickEntry)
+                        } else {
+                            SinglePane(destination, openQuickEntry)
+                        }
                     }
                 }
             }
+            QuickEntrySheet(typeName = quickEntryType, onDismiss = { quickEntryType = null })
         }
     }
+}
 
-    quickEntryType?.let { typeName ->
-        ModalBottomSheet(
-            onDismissRequest = { quickEntryType = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = OneUi.Background,
-            contentColor = OneUi.OnSurface,
-        ) {
-            QuickEntryContent(
-                initialType = TransactionType.valueOf(typeName),
-                source = TransactionSource.MANUAL,
-                onSaved = { quickEntryType = null },
-                modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
-            )
+/**
+ * Quick entry sheet drawn inside the activity window. It slides up from the bottom edge and
+ * respects the system bar and taskbar insets of the host window on phones and tablets alike.
+ */
+@Composable
+private fun BoxScope.QuickEntrySheet(typeName: String?, onDismiss: () -> Unit) {
+    val visible = typeName != null
+    var lastType by remember { mutableStateOf(TransactionType.EXPENSE) }
+    val requested = typeName?.let(TransactionType::valueOf)
+    if (requested != null) SideEffect { lastType = requested }
+    val type = requested ?: lastType
+
+    BackHandler(enabled = visible, onBack = onDismiss)
+    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        )
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(initialOffsetY = { it }),
+        exit = slideOutVertically(targetOffsetY = { it }),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+            OneUiCard(
+                modifier = Modifier
+                    .padding(8.dp)
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                color = OneUi.Background,
+                contentPadding = PaddingValues(vertical = 10.dp),
+            ) {
+                QuickEntryContent(initialType = type, source = TransactionSource.MANUAL, onSaved = onDismiss)
+            }
         }
     }
 }

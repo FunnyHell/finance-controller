@@ -20,6 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -182,6 +186,15 @@ private fun Keypad(canSave: Boolean, accent: Color, onIntent: (QuickEntryIntent)
                     val isOperator = label in setOf("+", "−", "×", "⌫")
                     KeypadKey(
                         label = label,
+                        description = when (label) {
+                            "⌫" -> "Backspace"
+                            "+" -> "Plus"
+                            "−" -> "Minus"
+                            "×" -> "Multiply"
+                            "." -> "Decimal point"
+                            "OK" -> "Save"
+                            else -> "Digit $label"
+                        },
                         background = when {
                             isSave && canSave -> accent
                             isSave -> OneUi.SurfaceHigh
@@ -214,6 +227,7 @@ private fun Keypad(canSave: Boolean, accent: Color, onIntent: (QuickEntryIntent)
 @Composable
 private fun KeypadKey(
     label: String,
+    description: String,
     background: Color,
     contentColor: Color,
     onClick: () -> Unit,
@@ -228,6 +242,10 @@ private fun KeypadKey(
             .clickable {
                 haptics.click()
                 onClick()
+            }
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
             },
         contentAlignment = Alignment.Center,
     ) {

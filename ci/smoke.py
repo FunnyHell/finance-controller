@@ -124,24 +124,25 @@ def main():
     tap("Dashboard" if tablet else "Home")
     tap("+ Expense", pick="first")
     assert_alive("open quick entry")
-    for key in ["4", "5", "0", "+", "5", "0"]:
+    for key in ["Digit 4", "Digit 5", "Digit 0", "Plus", "Digit 5", "Digit 0"]:
         tap(key, wait=0.4)
     tap("Groceries", required=False)
     tap("Impulse / emotional spend", required=False)
     shot("03-quick-entry")
     expect("= 500", "keypad arithmetic")
-    tap("OK")
+    tap("Save")
     time.sleep(2)
     assert_alive("save expense")
     shot("04-after-expense")
 
     tap("+ Income", pick="first")
-    for key in ["9", "0", "0", "0"]:
+    for key in ["Digit 9", "Digit 0", "Digit 0", "Digit 0"]:
         tap(key, wait=0.4)
-    tap("OK")
+    tap("Save")
     time.sleep(2)
     assert_alive("save income")
     shot("05-after-income")
+    expect("8\u00a0500", "logging 500 out and 9000 in")
 
     if tablet:
         shot("06-dashboard-flow")
