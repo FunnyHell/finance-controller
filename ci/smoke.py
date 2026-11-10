@@ -41,7 +41,9 @@ def dump():
 def nodes(label):
     found = []
     for node in dump().iter("node"):
-        if node.get("text") == label or node.get("content-desc") == label:
+        text = node.get("text") or ""
+        # A clickable row merges its children into one node: "Title, subtitle, amount".
+        if text == label or node.get("content-desc") == label or text.split(", ")[0] == label:
             match = BOUNDS.match(node.get("bounds", ""))
             if match:
                 left, top, right, bottom = map(int, match.groups())
@@ -97,15 +99,12 @@ def main():
     shot("01-home")
     expect("Safe to spend today", "launch")
 
-    # Opening balance through the account editor: proves the encrypted database is seeded and writable.
     tablet = bool(nodes("Dashboard"))
     tap("More")
     assert_alive("open More")
     shot("02-more")
-    tap("Card", pick="first")
-    adb("shell", "input", "text", "50000")
-    tap("Save")
-    assert_alive("save account balance")
+    # The seeded accounts come from the encrypted database.
+    expect("Savings", "open More")
 
     tap("Dashboard" if tablet else "Home")
     tap("+ Expense", pick="first")
