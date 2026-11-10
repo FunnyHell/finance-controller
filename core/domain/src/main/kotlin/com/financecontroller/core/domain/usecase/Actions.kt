@@ -82,15 +82,24 @@ class MarkObligationPaidUseCase @Inject constructor(
     private val resolveAccount: ResolveDefaultAccountUseCase,
     private val time: TimeProvider,
 ) {
-    suspend operator fun invoke(obligationId: String): Boolean {
+    /**
+     * [actualAmountMinor] is what was really paid when it differs from the planned amount;
+     * [updateEstimate] also stores it as the planned amount of the next occurrence.
+     */
+    suspend operator fun invoke(
+        obligationId: String,
+        actualAmountMinor: Long? = null,
+        updateEstimate: Boolean = false,
+    ): Boolean {
         val obligation = obligations.get(obligationId) ?: return false
+        val paidMinor = actualAmountMinor?.takeIf { it > 0 } ?: obligation.amountMinor
         if (obligation.recurrence == Recurrence.NONE && obligation.isPaid) return false
         val account = resolveAccount(obligation.accountId) ?: return false
         transactions.upsert(
             Transaction(
                 id = UUID.randomUUID().toString(),
                 type = TransactionType.EXPENSE,
-                amountMinor = obligation.amountMinor,
+                amountMinor = paidMinor,
                 accountId = account.id,
                 categoryId = obligation.categoryId,
                 note = obligation.name,
@@ -102,15 +111,15 @@ class MarkObligationPaidUseCase @Inject constructor(
         obligation.debtId?.let { debtId ->
             debts.get(debtId)?.let { debt ->
                 val interest = (debt.balanceMinor * (debt.aprBps / 10_000.0) / 12.0).roundToLong()
-                val principal = (obligation.amountMinor - interest).coerceAtLeast(0)
+                val principal = (paidMinor - interest).coerceAtLeast(0)
                 debts.upsert(debt.copy(balanceMinor = (debt.balanceMinor - principal).coerceAtLeast(0)))
             }
         }
         val updated = if (obligation.recurrence == Recurrence.NONE) {
-            obligation.copy(isPaid = true)
+            obligation.copy(isPaid = true, amountMinor = if (updateEstimate) paidMinor else obligation.amountMinor)
         } else {
             val next = Schedule.advance(LocalDate.ofEpochDay(obligation.dueEpochDay), obligation.recurrence)
-            obligation.copy(dueEpochDay = next.toEpochDay())
+            obligation.copy(dueEpochDay = next.toEpochDay(), amountMinor = if (updateEstimate) paidMinor else obligation.amountMinor)
         }
         obligations.upsert(updated)
         return true

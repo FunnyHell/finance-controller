@@ -77,12 +77,29 @@ class BankNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName || sbn.isOngoing) return
-        if (sbn.packageName !in BANK_PACKAGES) return
+        if (sbn.notification?.flags?.and(Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = sbn.notification?.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
+        val texts = listOfNotNull(
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n"),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+            sbn.notification?.tickerText?.toString(),
+        ).filter { it.isNotBlank() }.distinct()
+        val text = texts.firstOrNull()
+        val isBank = sbn.packageName in BANK_PACKAGES
+        // Known banks are always parsed; any other app only when the text names a currency explicitly.
+        if (!isBank && !CURRENCY_HINT.containsMatchIn(title.orEmpty() + " " + texts.joinToString(" "))) return
         val entry = widgetEntryPoint(applicationContext)
-        val parsed = entry.parser().parse(title, text) ?: return
+        // Banks put the payment in different fields, so every field is tried, alone and with the title.
+        val parsed = texts.firstNotNullOfOrNull { entry.parser().parse(title, it) }
+            ?: texts.firstNotNullOfOrNull { entry.parser().parse(null, it) }
+            ?: entry.parser().parse(title, null)
+        if (parsed == null) {
+            if (isBank) rememberUnrecognised(applicationContext, sbn.packageName, title, texts)
+            return
+        }
 
         // Banks often re-post the same notification (grouping, updates); handle each text once.
         val fingerprint = sbn.packageName + '|' + title + '|' + text
@@ -124,6 +141,28 @@ class BankNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        private const val DEBUG_PREFS = "bank_notification_debug"
+        private const val DEBUG_KEY = "unrecognised"
+        private const val DEBUG_LIMIT = 5
+
+        private fun rememberUnrecognised(context: Context, pkg: String, title: String?, texts: List<String>) {
+            val prefs = context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE)
+            val entry = pkg + " | " + title.orEmpty() + " | " + texts.joinToString(" / ")
+            val updated = (listOf(entry) + recentUnrecognised(context)).distinct().take(DEBUG_LIMIT)
+            prefs.edit().putString(DEBUG_KEY, updated.joinToString("\u0001")).apply()
+        }
+
+        /** Last bank notifications that no template matched; kept on this device to help adding a template. */
+        fun recentUnrecognised(context: Context): List<String> =
+            context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE).getString(DEBUG_KEY, null)
+                ?.split('\u0001')?.filter { it.isNotEmpty() }.orEmpty()
+
+        private val CURRENCY_HINT = Regex("₽|руб|RUB|USD|EUR|\\$|€|£", RegexOption.IGNORE_CASE)
+
+        /** True once the user has granted notification access to this app in system settings. */
+        fun isEnabled(context: Context): Boolean =
+            androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
         /** Banking, wallet and SMS apps whose notifications are worth parsing. */
         val BANK_PACKAGES: Set<String> = setOf(
             "ru.sberbankmobile",
@@ -203,6 +242,27 @@ object BankPrompt {
             builder.addAction(action(context, draft, 3, if (draft.impulse) "Impulse ✓" else "Impulse", ACTION_TOGGLE_IMPULSE, ""))
         }
         manager.notify(draft.promptId, builder.build())
+    }
+
+    /** Raises a sample prompt so the user can see what a recognised bank notification looks like. */
+    fun showSample(context: Context, currency: String) {
+        val shortcuts = listOf("Groceries", "Transport")
+        show(
+            context,
+            BankDraft(
+                promptId = (System.currentTimeMillis() % Int.MAX_VALUE).toInt().coerceAtLeast(1),
+                amountMinor = 450_00,
+                merchant = "Sample shop",
+                isIncome = false,
+                balanceMinor = -1,
+                impulse = false,
+                firstId = "",
+                firstLabel = shortcuts[0],
+                secondId = "",
+                secondLabel = shortcuts[1],
+            ),
+            currency,
+        )
     }
 
     fun dismiss(context: Context, promptId: Int) {

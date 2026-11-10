@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -104,7 +105,30 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
                     Metric("Interest saved", Money.formatCompact(whatIf.interestSavedMinor, state.currency), Modifier.weight(1f), OneUi.Positive)
                 }
                 VSpace(8.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LegendDot(OneUi.OnSurfaceDim, "Minimum payments only")
+                    LegendDot(OneUi.Accent, "With extra")
+                }
+                VSpace(6.dp)
+                val peak = maxOf(whatIf.baseline.balanceTimeline.maxOrNull() ?: 0L, whatIf.withExtra.balanceTimeline.maxOrNull() ?: 0L)
+                Row(Modifier.fillMaxWidth()) {
+                    Text("Total debt", style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.weight(1f))
+                    Text(Money.formatCompact(peak, state.currency), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
+                }
                 PayoffChart(whatIf.baseline, whatIf.withExtra, Modifier.fillMaxWidth().height(110.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Text("Now", style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.weight(1f))
+                    Text(
+                        "in " + monthsLabel(if (whatIf.baseline.months >= whatIf.withExtra.months) whatIf.baseline else whatIf.withExtra),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OneUi.OnSurfaceDim,
+                    )
+                }
+                Text(
+                    "Each line is the remaining debt over time, falling to zero when it is paid off. The blue line reaching zero earlier means you are debt-free sooner.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OneUi.OnSurfaceDim,
+                )
                 Text(
                     "Baseline: ${monthsLabel(whatIf.baseline)}, interest ${Money.formatCompact(whatIf.baseline.totalInterestMinor, state.currency)}. " +
                         "With extra: interest ${Money.formatCompact(whatIf.withExtra.totalInterestMinor, state.currency)}.",
@@ -159,6 +183,14 @@ private fun monthsLabel(result: DebtPayoffResult): String = when {
     !result.feasible -> "never"
     result.months >= 24 -> "%.1f yr".format(result.months / 12.0)
     else -> "${result.months} mo"
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(8.dp)) { drawCircle(color) }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.padding(start = 6.dp))
+    }
 }
 
 @Composable

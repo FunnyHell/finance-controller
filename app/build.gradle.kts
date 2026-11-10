@@ -14,20 +14,37 @@ android {
         applicationId = "com.financecontroller"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // One fixed key for every build, so a new APK always installs over the previous one.
+    // The keystore and its passwords come from the environment (GitHub secrets in CI) and are never committed.
+    val keystore = file(System.getenv("SIGNING_KEYSTORE") ?: "release.jks")
+    val hasKeystore = keystore.exists() && System.getenv("SIGNING_STORE_PASSWORD") != null
+    signingConfigs {
+        if (hasKeystore) {
+            create("release") {
+                storeFile = keystore
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "financecontroller"
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: System.getenv("SIGNING_STORE_PASSWORD")
+            }
+        }
+    }
+    val appSigning = if (hasKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+
     buildTypes {
         debug {
             isMinifyEnabled = false
+            signingConfig = appSigning
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = appSigning
         }
     }
 

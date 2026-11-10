@@ -53,7 +53,7 @@ data class PlanState(
 sealed interface PlanIntent {
     data class SaveObligation(val value: Obligation) : PlanIntent
     data class DeleteObligation(val id: String) : PlanIntent
-    data class MarkPaid(val id: String) : PlanIntent
+    data class MarkPaid(val id: String, val amountMinor: Long? = null, val updateEstimate: Boolean = false) : PlanIntent
     data class SaveIncome(val value: IncomeSchedule) : PlanIntent
     data class DeleteIncome(val id: String) : PlanIntent
     data class SaveDebt(val value: Debt) : PlanIntent
@@ -113,7 +113,7 @@ class PlanViewModel @Inject constructor(
         when (intent) {
             is PlanIntent.SaveObligation -> viewModelScope.launch { obligations.upsert(intent.value) }
             is PlanIntent.DeleteObligation -> viewModelScope.launch { obligations.delete(intent.id) }
-            is PlanIntent.MarkPaid -> viewModelScope.launch { markPaid(intent.id) }
+            is PlanIntent.MarkPaid -> viewModelScope.launch { markPaid(intent.id, intent.amountMinor, intent.updateEstimate) }
             is PlanIntent.SaveIncome -> viewModelScope.launch { incomes.upsert(intent.value) }
             is PlanIntent.DeleteIncome -> viewModelScope.launch { incomes.delete(intent.id) }
             is PlanIntent.SaveDebt -> viewModelScope.launch { debts.upsert(intent.value) }

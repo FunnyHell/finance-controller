@@ -14,6 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +59,7 @@ data class HomeState(
 )
 
 sealed interface HomeIntent {
-    data class MarkPaid(val obligationId: String) : HomeIntent
+    data class MarkPaid(val obligationId: String, val amountMinor: Long? = null, val updateEstimate: Boolean = false) : HomeIntent
     data class DeleteTransaction(val id: String) : HomeIntent
 }
 
@@ -91,7 +94,7 @@ class HomeViewModel @Inject constructor(
 
     override fun onIntent(intent: HomeIntent) {
         when (intent) {
-            is HomeIntent.MarkPaid -> viewModelScope.launch { markPaid(intent.obligationId) }
+            is HomeIntent.MarkPaid -> viewModelScope.launch { markPaid(intent.obligationId, intent.amountMinor, intent.updateEstimate) }
             is HomeIntent.DeleteTransaction -> viewModelScope.launch { transactions.delete(intent.id) }
         }
     }
@@ -180,7 +183,7 @@ fun HomeScreen(
                         RunwayChart(snapshot.runway, Modifier.fillMaxWidth().height(84.dp).padding(top = 8.dp))
                     }
                 }
-                item { AgendaCard(snapshot.agenda, currency) { viewModel.onIntent(HomeIntent.MarkPaid(it)) } }
+                item { AgendaCard(snapshot.agenda, currency) { id, amount, update -> viewModel.onIntent(HomeIntent.MarkPaid(id, amount, update)) } }
                 item {
                     OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                         SectionTitle("Recent")
@@ -196,7 +199,14 @@ fun HomeScreen(
 }
 
 @Composable
-internal fun AgendaCard(agenda: List<AgendaItem>, currency: String, modifier: Modifier = Modifier, onPaid: (String) -> Unit) {
+internal fun AgendaCard(agenda: List<AgendaItem>, currency: String, modifier: Modifier = Modifier, onPaid: (String, Long, Boolean) -> Unit) {
+    var paying by remember { mutableStateOf<AgendaItem?>(null) }
+    paying?.let { item ->
+        PayDialog(item.name, item.amountMinor, { paying = null }) { amount, update ->
+            onPaid(item.obligationId, amount, update)
+            paying = null
+        }
+    }
     OneUiCard(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
         SectionTitle("Upcoming bills")
         if (agenda.isEmpty()) EmptyHint("No bills in the next 30 days. Add them in Plan.")
@@ -217,7 +227,7 @@ internal fun AgendaCard(agenda: List<AgendaItem>, currency: String, modifier: Mo
                     )
                 }
                 Text(Money.formatCompact(item.amountMinor, currency), style = MaterialTheme.typography.titleMedium)
-                PillButton("Paid", { onPaid(item.obligationId) }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
+                PillButton("Paid", { paying = item }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
             }
         }
     }

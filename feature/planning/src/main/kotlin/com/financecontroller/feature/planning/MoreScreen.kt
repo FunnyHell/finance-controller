@@ -23,9 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.financecontroller.core.designsystem.MviViewModel
@@ -46,10 +52,14 @@ import com.financecontroller.core.designsystem.OneUi
 import com.financecontroller.core.designsystem.OneUiCard
 import com.financecontroller.core.designsystem.PillButton
 import com.financecontroller.core.designsystem.SectionTitle
+import com.financecontroller.core.designsystem.SelectableChip
 import com.financecontroller.core.designsystem.StatusPill
 import com.financecontroller.core.designsystem.VSpace
 import com.financecontroller.core.domain.model.Account
 import com.financecontroller.core.domain.model.AppSettings
+import com.financecontroller.core.domain.model.WidgetTheme
+import com.financecontroller.feature.widgets.BankNotificationListener
+import com.financecontroller.feature.widgets.BankPrompt
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
 import com.financecontroller.core.domain.sync.SyncController
@@ -76,6 +86,8 @@ sealed interface MoreIntent {
     data class SaveAccount(val account: Account, val desiredBalanceMinor: Long) : MoreIntent
     data class SaveSettings(val safetyBufferMinor: Long, val currency: String) : MoreIntent
     data class SetDefaultAccount(val id: String) : MoreIntent
+    data class SetWidgetTheme(val theme: WidgetTheme) : MoreIntent
+    data class SetWidgetOpacity(val percent: Int) : MoreIntent
     data object SyncNow : MoreIntent
     data class AcceptPairing(val payload: String) : MoreIntent
     data object Unpair : MoreIntent
@@ -113,6 +125,8 @@ class MoreViewModel @Inject constructor(
                 settings.update { it.copy(safetyBufferMinor = intent.safetyBufferMinor, currencySymbol = intent.currency) }
             }
             is MoreIntent.SetDefaultAccount -> viewModelScope.launch { settings.update { it.copy(defaultAccountId = intent.id) } }
+            is MoreIntent.SetWidgetTheme -> viewModelScope.launch { settings.update { it.copy(widgetTheme = intent.theme) } }
+            is MoreIntent.SetWidgetOpacity -> viewModelScope.launch { settings.update { it.copy(widgetOpacityPercent = intent.percent.coerceIn(20, 100)) } }
             MoreIntent.SyncNow -> viewModelScope.launch {
                 val report = sync.syncNow()
                 emit(MoreEffect.Message(report.error ?: "Synced: sent ${report.sent}, received ${report.received}"))
@@ -138,6 +152,20 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
         result.contents?.let { viewModel.onIntent(MoreIntent.AcceptPairing(it)) }
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var listenerEnabled by remember { mutableStateOf(BankNotificationListener.isEnabled(context)) }
+    var unrecognised by remember { mutableStateOf(BankNotificationListener.recentUnrecognised(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                listenerEnabled = BankNotificationListener.isEnabled(context)
+                unrecognised = BankNotificationListener.recentUnrecognised(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var opacity by remember(state.settings.widgetOpacityPercent) { mutableStateOf(state.settings.widgetOpacityPercent.toFloat()) }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -198,12 +226,46 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
         )
 
         OneUiCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Widgets")
+            Text("Background", style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WidgetTheme.entries.forEach { theme ->
+                    SelectableChip(theme.label, theme == state.settings.widgetTheme, { viewModel.onIntent(MoreIntent.SetWidgetTheme(theme)) })
+                }
+            }
+            VSpace(8.dp)
+            Text("Opacity: ${opacity.toInt()}%", style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
+            Slider(
+                value = opacity,
+                onValueChange = { opacity = (it / 5f).toInt() * 5f },
+                onValueChangeFinished = { viewModel.onIntent(MoreIntent.SetWidgetOpacity(opacity.toInt())) },
+                valueRange = 20f..100f,
+                colors = SliderDefaults.colors(thumbColor = OneUi.Accent, activeTrackColor = OneUi.Accent),
+            )
+            Text("Applies to all widgets.", style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
+        }
+
+        OneUiCard(Modifier.fillMaxWidth()) {
             SectionTitle("Automation")
+            StatusPill(
+                if (listenerEnabled) "Notification access is on" else "Notification access is off",
+                if (listenerEnabled) OneUi.Positive else OneUi.Warning,
+            )
+            VSpace(8.dp)
             Text(
-                "Bank notifications are parsed on this device only. Grant notification access to capture card payments automatically.",
+                "Bank notifications are parsed on this device only. When a card payment notification arrives, a prompt " +
+                    "with category buttons appears. Turn on access for this app in the list that opens. If the switch is " +
+                    "greyed out: system Settings > Apps > this app > ⋮ > Allow restricted settings.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = OneUi.OnSurfaceDim,
             )
+            if (unrecognised.isNotEmpty()) {
+                VSpace(8.dp)
+                Text("Bank notifications that were not recognised (stored only on this device):", style = MaterialTheme.typography.labelMedium, color = OneUi.Warning)
+                unrecognised.forEach { line ->
+                    Text(line.take(160), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
             VSpace(10.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton(
@@ -211,6 +273,7 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
                     { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                     filled = false,
                 )
+                PillButton("Test prompt", { BankPrompt.showSample(context, state.settings.currencySymbol) }, filled = false)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     PillButton("Allow prompts", { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, filled = false)
                 }

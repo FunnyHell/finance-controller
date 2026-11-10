@@ -20,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,7 +96,7 @@ data class CalendarState(
 sealed interface CalendarIntent {
     data class ShiftMonth(val delta: Long) : CalendarIntent
     data class Select(val date: LocalDate) : CalendarIntent
-    data class MarkPaid(val obligationId: String) : CalendarIntent
+    data class MarkPaid(val obligationId: String, val amountMinor: Long? = null, val updateEstimate: Boolean = false) : CalendarIntent
     data class Delete(val transactionId: String) : CalendarIntent
 }
 
@@ -172,7 +175,7 @@ class CalendarViewModel @Inject constructor(
         when (intent) {
             is CalendarIntent.ShiftMonth -> month.value = month.value.plusMonths(intent.delta)
             is CalendarIntent.Select -> selected.value = intent.date
-            is CalendarIntent.MarkPaid -> viewModelScope.launch { markPaid(intent.obligationId) }
+            is CalendarIntent.MarkPaid -> viewModelScope.launch { markPaid(intent.obligationId, intent.amountMinor, intent.updateEstimate) }
             is CalendarIntent.Delete -> viewModelScope.launch { transactions.delete(intent.transactionId) }
         }
     }
@@ -282,13 +285,20 @@ fun CalendarPane(
                     )
                 }
                 if (state.dayBills.isEmpty() && state.dayTransactions.isEmpty()) EmptyHint("Nothing on this day.")
+                var paying by remember { mutableStateOf<DayBill?>(null) }
+                paying?.let { bill ->
+                    PayDialog(bill.name, bill.amountMinor, { paying = null }) { amount, update ->
+                        viewModel.onIntent(CalendarIntent.MarkPaid(bill.obligationId, amount, update))
+                        paying = null
+                    }
+                }
                 state.dayBills.forEach { bill ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Text(bill.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Money.formatCompact(bill.amountMinor, state.currency), style = MaterialTheme.typography.titleMedium)
                         PillButton(
                             "Paid",
-                            { viewModel.onIntent(CalendarIntent.MarkPaid(bill.obligationId)) },
+                            { paying = bill },
                             Modifier.padding(start = 10.dp),
                             filled = false,
                             minHeight = 40.dp,

@@ -31,7 +31,7 @@ class BankNotificationParser @Inject constructor() {
             name = "ru-purchase",
             isIncome = false,
             main = compile(
-                "(?:Покупка|Оплата|Списание|Платеж|Платёж|Перевод)(?!\\s+от\\b)$CARD_MASK[^\\d\\n]{0,40}?(?<amount>$AMOUNT)\\s*(?:$CURRENCY)?" +
+                "(?:Покупка|Оплата|Оплачено|Списание|Списано|Платеж|Платёж|Перевод|Снятие|Расход|Транзакция|Вы\\s+заплатили|Вы\\s+потратили)(?!\\s+от\\b)$CARD_MASK[^\\d\\n]{0,40}?(?<amount>$AMOUNT)\\s*(?:$CURRENCY)?" +
                     "(?:[\\s,.]+(?!$BALANCE_WORD)(?<merchant>[^\\n.]{2,48}?))?(?=\\s*(?:[.\\n]|$|$BALANCE_WORD))",
             ),
         ),
@@ -39,7 +39,7 @@ class BankNotificationParser @Inject constructor() {
             name = "ru-income",
             isIncome = true,
             main = compile(
-                "(?:Зачисление|Пополнение|Поступление|Перевод\\s+от|Возврат)$CARD_MASK[^\\d\\n]{0,40}?(?<amount>$AMOUNT)\\s*(?:$CURRENCY)?" +
+                "(?:Зачисление|Зачислено|Пополнение|Поступление|Поступило|Поступили|Начисление|Выплата|Зарплата|Кэшбэк|Кешбэк|Вам\\s+перевели|Вам\\s+пришл[оиа]|Входящий\\s+перевод|Перевод\\s+от|Возврат)$CARD_MASK[^\\d\\n]{0,40}?(?<amount>$AMOUNT)\\s*(?:$CURRENCY)?" +
                     "(?:[\\s,.]+(?:от\\s+)?(?!$BALANCE_WORD)(?<merchant>[^\\n.]{2,48}?))?(?=\\s*(?:[.\\n]|$|$BALANCE_WORD))",
             ),
         ),
@@ -58,6 +58,11 @@ class BankNotificationParser @Inject constructor() {
                 "(?:Received|Deposit|Credited|Refund|Incoming transfer)[^\\d\\n]{0,40}?(?:$CURRENCY)?\\s*(?<amount>$AMOUNT)\\s*(?:$CURRENCY)?" +
                     "(?:\\s+from\\s+(?<merchant>[^\\n.]{2,48}?))?(?=\\s*(?:[.\\n]|$|$BALANCE_WORD))",
             ),
+        ),
+        Template(
+            name = "generic-plus",
+            isIncome = true,
+            main = compile("(?:^|[\\s(])\\+\\s?(?<amount>$AMOUNT)\\s*(?:$CURRENCY)(?:[\\s,.]+(?:от\\s+)?(?!$BALANCE_WORD)(?<merchant>[^\\n.]{2,48}?))?(?=\\s*(?:[.\\n]|$|$BALANCE_WORD))"),
         ),
         Template(
             name = "generic-signed",
@@ -90,7 +95,7 @@ class BankNotificationParser @Inject constructor() {
     companion object {
         private const val AMOUNT = "\\d(?:[\\d ,.]*\\d)?"
         private const val CARD_MASK = "(?:[^\\d\\n]{0,30}\\*\\d{4})?"
-        private const val CURRENCY = "₽|руб\\.?|р\\.|RUB|RUR|USD|EUR|\\$|€|£"
+        private const val CURRENCY = "₽|руб\\.?|р\\.|р(?![\\p{L}])|RUB|RUR|USD|EUR|\\$|€|£"
         private const val BALANCE_WORD = "Баланс|Доступно|Остаток|Balance|Available|Avail\\.?"
 
         private fun compile(pattern: String): Pattern =

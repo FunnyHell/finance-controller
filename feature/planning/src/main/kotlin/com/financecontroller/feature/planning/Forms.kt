@@ -137,3 +137,26 @@ internal fun <T> ChoiceRow(label: String, options: List<T>, selected: T, name: (
         }
     }
 }
+
+/** Confirms a bill payment, letting the real amount differ from the planned one. */
+@Composable
+internal fun PayDialog(
+    name: String,
+    plannedMinor: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (amountMinor: Long, updateEstimate: Boolean) -> Unit,
+) {
+    val amount = remember(plannedMinor) { moneyField("Amount paid", plannedMinor) }
+    var updateEstimate by remember(plannedMinor) { mutableStateOf(false) }
+    FormDialog(
+        title = "Paid: $name",
+        fields = listOf(amount),
+        onDismiss = onDismiss,
+        confirmEnabled = (amount.money ?: 0) > 0,
+        onConfirm = { onConfirm(amount.money ?: plannedMinor, updateEstimate) },
+    ) {
+        ChoiceRow("Next time expect", listOf(false, true), updateEstimate, { if (it) "This amount" else "Planned amount" }) {
+            updateEstimate = it
+        }
+    }
+}

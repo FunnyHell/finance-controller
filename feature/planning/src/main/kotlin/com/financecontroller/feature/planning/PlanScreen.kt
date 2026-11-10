@@ -122,7 +122,20 @@ fun CommitmentsPane(modifier: Modifier = Modifier, viewModel: PlanViewModel = hi
 private fun BillsSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
     var editing by remember { mutableStateOf<Obligation?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var paying by remember { mutableStateOf<Obligation?>(null) }
     val today = state.snapshot.today
+
+    paying?.let { bill ->
+        PayDialog(
+            name = bill.name,
+            plannedMinor = bill.amountMinor,
+            onDismiss = { paying = null },
+            onConfirm = { amountMinor, updateEstimate ->
+                onIntent(PlanIntent.MarkPaid(bill.id, amountMinor, updateEstimate))
+                paying = null
+            },
+        )
+    }
 
     OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
         SectionTitle("Fixed obligations", trailing = { PillButton("Add", { creating = true }, filled = false, minHeight = 36.dp) })
@@ -143,7 +156,7 @@ private fun BillsSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
                     )
                 }
                 Text(Money.formatCompact(obligation.amountMinor, state.currency), style = MaterialTheme.typography.titleMedium)
-                PillButton("Paid", { onIntent(PlanIntent.MarkPaid(obligation.id)) }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
+                PillButton("Paid", { paying = obligation }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
             }
         }
     }

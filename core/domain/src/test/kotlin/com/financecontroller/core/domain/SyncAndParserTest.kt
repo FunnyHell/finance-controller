@@ -81,6 +81,32 @@ class SyncAndParserTest {
     }
 
     @Test
+    fun parsesSberStyleShortCurrency() {
+        val parsed = parser.parse(null, "VISA1234 12:34 Покупка 450р Пятёрочка Баланс: 1234.56р")
+        assertNotNull(parsed)
+        assertEquals(45_000L, parsed!!.amountMinor)
+        assertEquals("Пятёрочка", parsed.merchant)
+        assertEquals(123_456L, parsed.balanceMinor)
+    }
+
+    @Test
+    fun parsesSignedIncomeAndTitleSplit() {
+        val income = parser.parse("Яндекс Банк", "+5 000 ₽ от Ивана И.")
+        assertNotNull(income)
+        assertEquals(500_000L, income!!.amountMinor)
+        assertTrue(income.isIncome)
+
+        val purchase = parser.parse("Покупка, карта *1234", "450 ₽, Магазин. Доступно 1 234 ₽")
+        assertNotNull(purchase)
+        assertEquals(45_000L, purchase!!.amountMinor)
+        assertEquals(false, purchase.isIncome)
+
+        val incoming = parser.parse("Альфа-Банк", "Вам перевели 1 000 ₽ от Анны")
+        assertNotNull(incoming)
+        assertTrue(incoming!!.isIncome)
+    }
+
+    @Test
     fun ignoresUnrelatedNotifications() {
         assertNull(parser.parse("Chat", "See you at 5 tomorrow"))
         assertNull(parser.parse(null, null))

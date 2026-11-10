@@ -82,8 +82,13 @@ data class Student(
     val lessonsPerWeek: Int = 1,
 )
 
+enum class WidgetTheme(val label: String) { DARK("Dark"), LIGHT("Light"), SYSTEM("System") }
+
 data class AppSettings(
     val safetyBufferMinor: Long = 0,
     val currencySymbol: String = "₽",
     val defaultAccountId: String? = null,
+    val widgetTheme: WidgetTheme = WidgetTheme.DARK,
+    /** Widget background opacity in percent, 20..100. */
+    val widgetOpacityPercent: Int = 100,
 )

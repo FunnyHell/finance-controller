@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -28,6 +30,7 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -47,7 +50,9 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.financecontroller.core.designsystem.Haptics
+import com.financecontroller.core.domain.model.AppSettings
 import com.financecontroller.core.domain.model.TransactionType
+import com.financecontroller.core.domain.model.WidgetTheme
 import com.financecontroller.core.domain.usecase.Allocation
 import com.financecontroller.core.domain.usecase.FinanceSnapshot
 import com.financecontroller.core.domain.usecase.MonthlySummary
@@ -58,9 +63,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-private val TextPrimary = Color(0xFFF2F3F5)
-private val TextDim = Color(0xFF9BA1AB)
-private val Accent = Color(0xFF2D7BFF)
 private val Positive = Color(0xFF36C28B)
 private val Negative = Color(0xFFFF5C5C)
 private val Warning = Color(0xFFFFB547)
@@ -69,23 +71,67 @@ private val Impulse = Color(0xFFFF4F9A)
 
 private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 
-private fun style(color: Color, size: Int, bold: Boolean = false, align: TextAlign? = null) = TextStyle(
-    color = ColorProvider(color),
+/** Colours that follow the chosen widget theme; accent colours stay the same in every theme. */
+private class Palette(settings: AppSettings) {
+    private val alpha = (settings.widgetOpacityPercent.coerceIn(20, 100)) / 100f
+    private val dark = Triple(Color(0xFF000000), Color(0xFFF2F3F5), Color(0xFF9BA1AB))
+    private val light = Triple(Color(0xFFFFFFFF), Color(0xFF14161A), Color(0xFF5E6470))
+
+    val surface: ColorProvider = when (settings.widgetTheme) {
+        WidgetTheme.DARK -> ColorProvider(dark.first.copy(alpha = alpha))
+        WidgetTheme.LIGHT -> ColorProvider(light.first.copy(alpha = alpha))
+        WidgetTheme.SYSTEM -> ColorProvider(day = light.first.copy(alpha = alpha), night = dark.first.copy(alpha = alpha))
+    }
+    val primary: ColorProvider = pick(settings.widgetTheme, light.second, dark.second)
+    val dim: ColorProvider = pick(settings.widgetTheme, light.third, dark.third)
+
+    private fun pick(theme: WidgetTheme, lightColor: Color, darkColor: Color): ColorProvider = when (theme) {
+        WidgetTheme.DARK -> ColorProvider(darkColor)
+        WidgetTheme.LIGHT -> ColorProvider(lightColor)
+        WidgetTheme.SYSTEM -> ColorProvider(day = lightColor, night = darkColor)
+    }
+}
+
+private val LocalPalette = staticCompositionLocalOf { Palette(AppSettings()) }
+
+@Composable
+private fun Themed(settings: AppSettings, content: @Composable () -> Unit) {
+    val palette = remember(settings.widgetTheme, settings.widgetOpacityPercent) { Palette(settings) }
+    CompositionLocalProvider(LocalPalette provides palette) { content() }
+}
+
+private fun style(color: ColorProvider, size: Int, bold: Boolean = false, align: TextAlign? = null) = TextStyle(
+    color = color,
     fontSize = size.sp,
     fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
     textAlign = align,
 )
 
+private fun style(color: Color, size: Int, bold: Boolean = false, align: TextAlign? = null) =
+    style(ColorProvider(color), size, bold, align)
+
 @Composable
-private fun WidgetSurface(onClick: Action? = null, content: @Composable () -> Unit) {
-    val base = GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_surface)).padding(14.dp)
+private fun primary(size: Int, bold: Boolean = false) = style(LocalPalette.current.primary, size, bold)
+
+@Composable
+private fun dim(size: Int) = style(LocalPalette.current.dim, size)
+
+@Composable
+private fun WidgetSurface(padding: Dp = 12.dp, onClick: Action? = null, content: @Composable () -> Unit) {
+    val base = GlanceModifier.fillMaxSize().background(LocalPalette.current.surface).cornerRadius(24.dp).padding(padding)
     Box(modifier = if (onClick != null) base.clickable(onClick) else base) { content() }
 }
 
 @Composable
-private fun WidgetButton(text: String, background: Int, onClick: Action, modifier: GlanceModifier = GlanceModifier) {
+private fun WidgetButton(
+    text: String,
+    background: Int,
+    onClick: Action,
+    modifier: GlanceModifier = GlanceModifier,
+    height: Dp = 40.dp,
+) {
     Box(
-        modifier = modifier.height(40.dp).background(ImageProvider(background)).clickable(onClick),
+        modifier = modifier.height(height).background(ImageProvider(background)).clickable(onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = style(Color.White, 13, bold = true), maxLines = 1)
@@ -107,7 +153,7 @@ class SafeToSpendWidget : GlanceAppWidget() {
         provideContent {
             val flow = remember { observe() }
             val snapshot by flow.collectAsState(initial)
-            SafeToSpendContent(snapshot)
+            Themed(snapshot.settings) { SafeToSpendContent(snapshot) }
         }
     }
 }
@@ -116,45 +162,47 @@ class SafeToSpendWidget : GlanceAppWidget() {
 private fun SafeToSpendContent(snapshot: FinanceSnapshot) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val tall = size.height >= 100.dp
-    val wide = size.width >= 200.dp
     val safe = snapshot.safeToSpend
     val currency = snapshot.settings.currencySymbol
-    WidgetSurface {
-        Column(modifier = GlanceModifier.fillMaxSize()) {
-            if (tall) {
-                Text("Safe to spend today", style = style(TextDim, 12), maxLines = 1)
+    val amount = Money.formatCompact(safe.remainingTodayMinor, currency)
+    val amountColor = if (safe.remainingTodayMinor < 0) ColorProvider(Negative) else LocalPalette.current.primary
+    val expense = actionStartActivity(QuickEntryActivity.intent(context, TransactionType.EXPENSE))
+    val income = actionStartActivity(QuickEntryActivity.intent(context, TransactionType.INCOME))
+    val subtitle = when {
+        snapshot.runway.hasGap -> "Cash gap on " + snapshot.runway.firstGapDate?.format(DAY_FORMAT)
+        else -> "${safe.daysUntilIncome} d to income · " + Money.formatCompact(snapshot.liquidBalanceMinor, currency)
+    }
+    val subtitleColor = if (snapshot.runway.hasGap) ColorProvider(Negative) else LocalPalette.current.dim
+    val height = size.height
+
+    when {
+        height < 84.dp -> WidgetSurface(padding = 8.dp) {
+            Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    if (size.width >= 150.dp) Text("Safe to spend", style = dim(10), maxLines = 1)
+                    Text(amount, style = style(amountColor, 18, bold = true), maxLines = 1)
+                }
+                WidgetButton("−", R.drawable.widget_button_accent, expense, GlanceModifier.width(40.dp), height = 36.dp)
+                Spacer(GlanceModifier.width(6.dp))
+                WidgetButton("+", R.drawable.widget_button_positive, income, GlanceModifier.width(40.dp), height = 36.dp)
             }
-            Text(
-                text = Money.formatCompact(safe.remainingTodayMinor, currency),
-                style = style(if (safe.remainingTodayMinor < 0) Negative else TextPrimary, if (tall) 26 else 20, bold = true),
-                maxLines = 1,
-            )
-            if (tall) {
-                Text(
-                    text = when {
-                        snapshot.runway.hasGap -> "Cash gap on " + snapshot.runway.firstGapDate?.format(DAY_FORMAT)
-                        else -> "${safe.daysUntilIncome} d to income · " + Money.formatCompact(snapshot.liquidBalanceMinor, currency)
-                    },
-                    style = style(if (snapshot.runway.hasGap) Negative else TextDim, 11),
-                    maxLines = 1,
-                )
-            }
-            Spacer(GlanceModifier.defaultWeight())
-            Row(modifier = GlanceModifier.fillMaxWidth()) {
-                WidgetButton(
-                    text = if (wide) "+ Expense" else "−",
-                    background = R.drawable.widget_button_accent,
-                    onClick = actionStartActivity(QuickEntryActivity.intent(context, TransactionType.EXPENSE)),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-                Spacer(GlanceModifier.width(8.dp))
-                WidgetButton(
-                    text = if (wide) "+ Income" else "+",
-                    background = R.drawable.widget_button_positive,
-                    onClick = actionStartActivity(QuickEntryActivity.intent(context, TransactionType.INCOME)),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
+        }
+        else -> {
+            val full = height >= 130.dp
+            val wide = size.width >= 160.dp
+            val buttonHeight = if (full) 40.dp else 34.dp
+            WidgetSurface(padding = if (full) 12.dp else 10.dp) {
+                Column(modifier = GlanceModifier.fillMaxSize()) {
+                    if (full) Text("Safe to spend today", style = dim(12), maxLines = 1)
+                    Text(amount, style = style(amountColor, if (full) 26 else 22, bold = true), maxLines = 1)
+                    if (height >= 100.dp) Text(subtitle, style = style(subtitleColor, 11), maxLines = 1)
+                    Spacer(GlanceModifier.defaultWeight())
+                    Row(modifier = GlanceModifier.fillMaxWidth()) {
+                        WidgetButton(if (wide) "+ Expense" else "−", R.drawable.widget_button_accent, expense, GlanceModifier.defaultWeight(), buttonHeight)
+                        Spacer(GlanceModifier.width(8.dp))
+                        WidgetButton(if (wide) "+ Income" else "+", R.drawable.widget_button_positive, income, GlanceModifier.defaultWeight(), buttonHeight)
+                    }
+                }
             }
         }
     }
@@ -177,7 +225,7 @@ class AgendaWidget : GlanceAppWidget() {
         provideContent {
             val flow = remember { observe() }
             val snapshot by flow.collectAsState(initial)
-            AgendaContent(snapshot)
+            Themed(snapshot.settings) { AgendaContent(snapshot) }
         }
     }
 }
@@ -186,15 +234,18 @@ class AgendaWidget : GlanceAppWidget() {
 private fun AgendaContent(snapshot: FinanceSnapshot) {
     val currency = snapshot.settings.currencySymbol
     val total = snapshot.agenda.sumOf { it.amountMinor }
-    WidgetSurface {
+    val showHeader = LocalSize.current.height >= 80.dp
+    WidgetSurface(padding = 10.dp) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Next 30 days", style = style(TextPrimary, 14, bold = true), modifier = GlanceModifier.defaultWeight())
-                Text(Money.formatCompact(total, currency), style = style(TextDim, 12))
+            if (showHeader) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Next 30 days", style = primary(14, bold = true), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
+                    Text(Money.formatCompact(total, currency), style = dim(12), maxLines = 1)
+                }
+                Spacer(GlanceModifier.height(4.dp))
             }
-            Spacer(GlanceModifier.height(6.dp))
             if (snapshot.agenda.isEmpty()) {
-                Text("No bills scheduled.", style = style(TextDim, 12))
+                Text("No bills scheduled.", style = dim(12))
             } else {
                 LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                     items(snapshot.agenda, itemId = { it.obligationId.hashCode().toLong() }) { item ->
@@ -216,14 +267,14 @@ private fun AgendaContent(snapshot: FinanceSnapshot) {
                                 ),
                             )
                             Column(modifier = GlanceModifier.defaultWeight().padding(horizontal = 4.dp)) {
-                                Text(item.name, style = style(TextPrimary, 13), maxLines = 1)
+                                Text(item.name, style = primary(13), maxLines = 1)
                                 Text(
                                     "$countdown · ${item.date.format(DAY_FORMAT)}",
-                                    style = style(if (urgent) Warning else TextDim, 11),
+                                    style = if (urgent) style(Warning, 11) else dim(11),
                                     maxLines = 1,
                                 )
                             }
-                            Text(Money.formatCompact(item.amountMinor, currency), style = style(TextPrimary, 13, bold = true))
+                            Text(Money.formatCompact(item.amountMinor, currency), style = primary(13, bold = true))
                         }
                     }
                 }
@@ -263,7 +314,7 @@ class RunwayWidget : GlanceAppWidget() {
         provideContent {
             val flow = remember { observe() }
             val snapshot by flow.collectAsState(initial)
-            RunwayContent(snapshot)
+            Themed(snapshot.settings) { RunwayContent(snapshot) }
         }
     }
 }
@@ -277,21 +328,31 @@ private fun RunwayContent(snapshot: FinanceSnapshot) {
     val days = snapshot.runway.days.take(RUNWAY_DAYS)
     val gapDay = days.firstOrNull { it.isGap }
     val lowest = days.minOfOrNull { it.balanceMinor } ?: snapshot.liquidBalanceMinor
-    val chartWidth = ((size.width - 28.dp).value * density).toInt()
-    val chartHeight = ((size.height - 28.dp - 44.dp).value * density).toInt()
-    WidgetSurface(onClick = openApp(context)) {
+    val padding = 10.dp
+    val showSubtitle = size.height >= 56.dp
+    val chartHeightDp = size.height - padding * 2 - 20.dp - (if (showSubtitle) 16.dp else 0.dp) - 4.dp
+    val showChart = chartHeightDp >= 28.dp
+    val chartWidth = ((size.width - padding * 2).value * density).toInt()
+    val chartHeight = (chartHeightDp.value * density).toInt()
+    WidgetSurface(padding = padding, onClick = openApp(context)) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Runway · 14 days", style = style(TextPrimary, 14, bold = true), modifier = GlanceModifier.defaultWeight())
-                Text("low " + Money.formatCompact(lowest, currency), style = style(if (gapDay != null) Negative else TextDim, 12))
+                Text("Runway · 14 days", style = primary(14, bold = true), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
+                Text(
+                    "low " + Money.formatCompact(lowest, currency),
+                    style = if (gapDay != null) style(Negative, 12) else dim(12),
+                    maxLines = 1,
+                )
             }
-            Text(
-                text = if (gapDay != null) "Cash gap on ${gapDay.date.format(DAY_FORMAT)}" else "No cash gap projected",
-                style = style(if (gapDay != null) Negative else Positive, 11),
-                maxLines = 1,
-            )
-            Spacer(GlanceModifier.height(4.dp))
-            if (chartWidth > 0 && chartHeight > 0) {
+            if (showSubtitle) {
+                Text(
+                    text = if (gapDay != null) "Cash gap on ${gapDay.date.format(DAY_FORMAT)}" else "No cash gap projected",
+                    style = style(if (gapDay != null) Negative else Positive, 11),
+                    maxLines = 1,
+                )
+            }
+            if (showChart && chartWidth > 0 && chartHeight > 0) {
+                Spacer(GlanceModifier.height(4.dp))
                 Image(
                     provider = ImageProvider(
                         WidgetBitmaps.sparkline(days, snapshot.settings.safetyBufferMinor, chartWidth, chartHeight, density),
@@ -315,7 +376,14 @@ class RunwayWidgetReceiver : GlanceAppWidgetReceiver() {
 // 4. Monthly budget allocation (4x2)
 // ---------------------------------------------------------------------------------------------
 
-private data class AllocationData(val allocation: Allocation, val incomeMinor: Long, val currency: String, val month: YearMonth)
+private data class AllocationData(
+    val allocation: Allocation,
+    val incomeMinor: Long,
+    val settings: AppSettings,
+    val month: YearMonth,
+) {
+    val currency: String get() = settings.currencySymbol
+}
 
 class AllocationWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
@@ -324,17 +392,20 @@ class AllocationWidget : GlanceAppWidget() {
         val entry = widgetEntryPoint(context)
         val month = YearMonth.from(entry.time().today())
         val initial = withContext(Dispatchers.IO) {
-            toData(entry.observeMonth()(month).first(), entry.settings().settings.first().currencySymbol)
+            toData(entry.observeMonth()(month).first(), entry.settings().settings.first())
         }
         provideContent {
             val flow = remember { entry.observeMonth()(month) }
+            val settingsFlow = remember { entry.settings().settings }
             val summary by flow.collectAsState(null)
-            AllocationContent(summary?.let { toData(it, initial.currency) } ?: initial)
+            val settings by settingsFlow.collectAsState(initial.settings)
+            val data = summary?.let { toData(it, settings) } ?: initial.copy(settings = settings)
+            Themed(settings) { AllocationContent(data) }
         }
     }
 
-    private fun toData(summary: MonthlySummary, currency: String) =
-        AllocationData(summary.allocation, summary.incomeMinor, currency, summary.month)
+    private fun toData(summary: MonthlySummary, settings: AppSettings) =
+        AllocationData(summary.allocation, summary.incomeMinor, settings, summary.month)
 }
 
 @Composable
@@ -350,19 +421,31 @@ private fun AllocationContent(data: AllocationData) {
         Triple("Living", living, Warning) to "LIVING",
         Triple("Impulse", allocation.impulseMinor, Impulse) to "IMPULSE",
     )
-    val barWidth = ((size.width - 28.dp).value * density).toInt()
-    WidgetSurface {
+    val padding = 10.dp
+    val columns = when {
+        size.width >= 300.dp -> 4
+        size.width >= 150.dp -> 2
+        else -> 1
+    }
+    val legendRows = (segments.size + columns - 1) / columns
+    val legendHeight = 15.dp * legendRows
+    val inner = size.height - padding * 2 - 20.dp
+    val showLegend = inner >= legendHeight
+    val showBar = inner >= legendHeight + 24.dp
+    val barWidth = ((size.width - padding * 2).value * density).toInt()
+    WidgetSurface(padding = padding) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Spent in ${data.month}", style = style(TextPrimary, 14, bold = true), modifier = GlanceModifier.defaultWeight())
+                Text("Spent in ${data.month}", style = primary(14, bold = true), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
                 Text(
                     Money.formatCompact(allocation.totalMinor, data.currency) +
                         if (data.incomeMinor > 0) " / " + Money.formatCompact(data.incomeMinor, data.currency) else "",
-                    style = style(TextDim, 12),
+                    style = dim(12),
+                    maxLines = 1,
                 )
             }
-            Spacer(GlanceModifier.height(8.dp))
-            if (barWidth > 0) {
+            if (showBar && barWidth > 0) {
+                Spacer(GlanceModifier.height(6.dp))
                 Image(
                     provider = ImageProvider(
                         WidgetBitmaps.stackedBar(
@@ -377,14 +460,18 @@ private fun AllocationContent(data: AllocationData) {
                     modifier = GlanceModifier.fillMaxWidth().height(14.dp).clickable(actionStartActivity(DeepLinks.ledger(context, "ALL"))),
                 )
             }
-            Spacer(GlanceModifier.defaultWeight())
-            Row(modifier = GlanceModifier.fillMaxWidth()) {
-                segments.forEach { (segment, filter) ->
-                    Column(
-                        modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(DeepLinks.ledger(context, filter))),
-                    ) {
-                        Text("● " + segment.first, style = style(segment.third, 11, bold = true), maxLines = 1)
-                        Text(Money.formatCompact(segment.second, data.currency), style = style(TextPrimary, 12), maxLines = 1)
+            if (showLegend) {
+                Spacer(GlanceModifier.defaultWeight())
+                segments.chunked(columns).forEach { rowItems ->
+                    Row(modifier = GlanceModifier.fillMaxWidth()) {
+                        rowItems.forEach { (segment, filter) ->
+                            Row(
+                                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(DeepLinks.ledger(context, filter))),
+                            ) {
+                                Text("● " + segment.first + " ", style = style(segment.third, 11, bold = true), maxLines = 1)
+                                Text(Money.formatCompact(segment.second, data.currency), style = primary(11), maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
