@@ -79,3 +79,25 @@ jobs:
           name: smoke-${{ matrix.name }}
           path: smoke-${{ matrix.name }}
           if-no-files-found: warn
+
+  # Publishes the APK and the smoke-run screenshots to the ci-output branch.
+  publish:
+    needs: [build, device]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Push to ci-output
+        run: |
+          cd out
+          git init -q -b ci-output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "CI output for ${GITHUB_SHA} (device jobs: ${{ needs.device.result }})" > README.md
+          git add -A
+          git commit -q -m "CI output for ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-output

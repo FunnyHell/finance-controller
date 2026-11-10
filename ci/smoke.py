@@ -72,6 +72,21 @@ def tap(label, pick="last", required=True, wait=1.2):
 def shot(name):
     data = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
     (OUT / f"{name}.png").write_bytes(data)
+    with (OUT / "screens.log").open("a") as log:
+        log.write(f"{name}: {texts()}\n")
+
+
+def reveal(label, anchor):
+    """Scrolls a horizontal chip row (located by a visible sibling) until [label] shows up."""
+    for _ in range(4):
+        if nodes(label):
+            return
+        anchors = nodes(anchor)
+        if not anchors:
+            return
+        x, y = anchors[0]
+        adb("shell", "input", "swipe", str(x), str(y), str(max(x - 500, 10)), str(y), "300")
+        time.sleep(1)
 
 
 def assert_alive(stage):
@@ -146,6 +161,7 @@ def main():
     shot("08-plan")
     if not tablet:
         for chip in ["Tutoring", "Debts", "Runway", "Audit"]:
+            reveal(chip, "Debts")
             tap(chip, pick="first")
             assert_alive(f"plan tab {chip}")
             shot("09-plan-" + chip.lower())
