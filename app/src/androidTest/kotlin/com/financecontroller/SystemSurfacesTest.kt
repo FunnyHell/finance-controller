@@ -117,7 +117,8 @@ class SystemSurfacesTest {
             receivers.forEach { (_, marker) ->
                 if (device.hasObject(By.textContains(marker))) found.add(marker)
             }
-            device.swipe(device.displayWidth * 4 / 5, device.displayHeight / 2, device.displayWidth / 5, device.displayHeight / 2, 20)
+            // The launcher stays on the page it added last, so the earlier widgets are on the pages before it.
+            device.swipe(device.displayWidth / 5, device.displayHeight / 2, device.displayWidth * 4 / 5, device.displayHeight / 2, 20)
             Thread.sleep(1_500)
         }
         val pinned = receivers.count { (receiver, _) -> manager.getAppWidgetIds(ComponentName(context, receiver)).isNotEmpty() }
