@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Draft of a transaction recognised in a bank notification, carried inside the prompt's intents. */
-internal data class BankDraft(
+data class BankDraft(
     val promptId: Int,
     val amountMinor: Long,
     val merchant: String,
@@ -151,7 +151,7 @@ class BankNotificationListener : NotificationListenerService() {
     }
 }
 
-internal object BankPrompt {
+object BankPrompt {
 
     private const val CHANNEL_ID = "bank_prompt"
     const val ACTION_SAVE = "com.financecontroller.action.BANK_SAVE"
@@ -209,12 +209,15 @@ internal object BankPrompt {
         context.getSystemService(NotificationManager::class.java)?.cancel(promptId)
     }
 
+    /** Broadcast fired by a prompt button; [choice] is a category id or an income source. */
+    fun actionIntent(context: Context, draft: BankDraft, action: String, choice: String): Intent =
+        draft.writeTo(Intent(context, BankPromptReceiver::class.java).setAction(action)).putExtra(EXTRA_CHOICE, choice)
+
     private fun action(context: Context, draft: BankDraft, slot: Int, label: String, action: String, choice: String): Notification.Action {
-        val intent = draft.writeTo(Intent(context, BankPromptReceiver::class.java).setAction(action)).putExtra(EXTRA_CHOICE, choice)
         val pending = PendingIntent.getBroadcast(
             context,
             draft.promptId * 4 + slot,
-            intent,
+            actionIntent(context, draft, action, choice),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return Notification.Action.Builder(null, label, pending).build()

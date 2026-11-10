@@ -20,7 +20,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.sqlcipher)
     androidTestImplementation(libs.androidx.sqlite.ktx)
     implementation(libs.hilt.android)

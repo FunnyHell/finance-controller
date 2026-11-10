@@ -88,10 +88,7 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            if [ "${{ matrix.instrumented }}" = "true" ]; then ./gradlew :core:network:connectedDebugAndroidTest :core:data:connectedDebugAndroidTest --stacktrace; fi
-            adb install -r apk/app-debug.apk
-            python3 ci/smoke.py smoke-${{ matrix.name }}
+          script: sh ci/device.sh ${{ matrix.name }} ${{ matrix.instrumented }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
