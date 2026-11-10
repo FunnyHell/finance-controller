@@ -58,3 +58,13 @@ until both sides are paired again (re-pairing resets the cursors and triggers a 
 - Notification access (optional): lets the on-device parser read bank notifications. The package allow-list is in
   `BankNotificationListener.BANK_PACKAGES`; the regex templates are in `BankNotificationParser`.
 - Camera: only for scanning the pairing QR code.
+
+## Installing and updating
+
+Builds are signed with one fixed key, and the version code follows the CI run number, so a newer APK
+installs over the old one without uninstalling. Use the `app-release` artifact.
+
+One-time setup: add the repository secrets `SIGNING_KEYSTORE_BASE64` (the keystore, base64),
+`SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD`. Locally, set the same names plus `SIGNING_KEYSTORE`
+(path) to sign a build. Without them the build falls back to the debug key. Keep the key safe: an app
+signed with a different key cannot be updated and must be uninstalled first.
