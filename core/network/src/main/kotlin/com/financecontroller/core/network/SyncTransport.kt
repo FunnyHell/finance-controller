@@ -66,12 +66,12 @@ internal class SyncServer(private val handler: suspend (ByteArray) -> ByteArray?
  * Minimal HTTP/1.1 client over a socket that is bound to the physical Wi-Fi network before it
  * connects, which keeps the request on wlan0 even when a VPN owns the default route.
  */
-internal class SyncClient(private val binder: WifiNetworkBinder) {
+internal class SyncClient(private val bindToWifi: (Socket) -> Unit) {
 
     @Throws(IOException::class)
     fun post(host: String, port: Int, body: ByteArray): ByteArray {
         Socket().use { socket ->
-            binder.bind(socket)
+            bindToWifi(socket)
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
             socket.soTimeout = READ_TIMEOUT_MS
             val head = "POST /sync HTTP/1.1\r\n" +

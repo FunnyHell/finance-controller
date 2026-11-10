@@ -8,6 +8,7 @@ plugins {
 
 android {
     namespace = "com.financecontroller.core.network"
+    defaultConfig { testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
 }
 
 dependencies {
@@ -17,6 +18,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.work.runtime)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 }

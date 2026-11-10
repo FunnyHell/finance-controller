@@ -55,7 +55,7 @@ class SyncEngine @Inject constructor(
 
     private val syncMutex = Mutex()
     private val server = SyncServer(::handleRequest)
-    private val client = SyncClient(binder)
+    private val client = SyncClient { socket -> binder.bind(socket) }
     private val discovery = PeerDiscovery(context, binder, hlc.nodeId, deviceName)
 
     private var runtime: Job? = null
