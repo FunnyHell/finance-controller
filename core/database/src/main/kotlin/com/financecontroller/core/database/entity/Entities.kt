@@ -71,6 +71,7 @@ data class ObligationEntity(
     val dueEpochDay: Long,
     val recurrence: String,
     val isPaid: Boolean = false,
+    val dayOfMonth: Int? = null,
     override val hlc: String,
     @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
 ) : SyncedEntity

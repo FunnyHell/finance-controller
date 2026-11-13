@@ -117,8 +117,10 @@ class MarkObligationPaidUseCase @Inject constructor(
         val updated = if (obligation.recurrence == Recurrence.NONE) {
             obligation.copy(isPaid = true, amountMinor = if (updateEstimate) paidMinor else obligation.amountMinor)
         } else {
-            val next = Schedule.advance(LocalDate.ofEpochDay(obligation.dueEpochDay), obligation.recurrence)
-            obligation.copy(dueEpochDay = next.toEpochDay(), amountMinor = if (updateEstimate) paidMinor else obligation.amountMinor)
+            val due = LocalDate.ofEpochDay(obligation.dueEpochDay)
+            val day = obligation.dayOfMonth ?: due.dayOfMonth
+            val next = Schedule.advance(due, obligation.recurrence, day)
+            obligation.copy(dueEpochDay = next.toEpochDay(), dayOfMonth = day, amountMinor = if (updateEstimate) paidMinor else obligation.amountMinor)
         }
         obligations.upsert(updated)
         return true

@@ -33,7 +33,7 @@ object DatabaseModule {
         System.loadLibrary("sqlcipher")
         return Room.databaseBuilder(context, FinanceDatabase::class.java, FinanceDatabase.NAME)
             .openHelperFactory(SupportOpenHelperFactory(passphraseProvider.passphrase()))
-            .addMigrations(SeedData.migration1to2(context))
+            .addMigrations(SeedData.migration1to2(context), SeedData.MIGRATION_2_3)
             .addCallback(SeedData(context))
             .build()
     }

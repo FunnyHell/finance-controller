@@ -7,17 +7,28 @@ import java.time.LocalDate
 
 object Schedule {
 
-    fun advance(date: LocalDate, recurrence: Recurrence): LocalDate = when (recurrence) {
+    /** The next due date after [date]; a monthly schedule keeps to [dayOfMonth] (or the day of [date]). */
+    fun advance(date: LocalDate, recurrence: Recurrence, dayOfMonth: Int? = null): LocalDate = when (recurrence) {
         Recurrence.NONE -> date
         Recurrence.WEEKLY -> date.plusWeeks(1)
-        Recurrence.MONTHLY -> date.plusMonths(1)
+        Recurrence.MONTHLY -> onDay(date.plusMonths(1), dayOfMonth ?: date.dayOfMonth)
     }
+
+    /** [day] of the month of [date], or the last day when the month is shorter. */
+    fun onDay(date: LocalDate, day: Int): LocalDate = date.withDayOfMonth(day.coerceIn(1, date.lengthOfMonth()))
 
     /**
      * Dates within [from, toExclusive) on which a schedule starting at [first] falls due.
      * An overdue first occurrence is clamped to [from]: it still has to be covered.
      */
-    fun occurrences(first: LocalDate, recurrence: Recurrence, from: LocalDate, toExclusive: LocalDate): List<LocalDate> {
+    fun occurrences(
+        first: LocalDate,
+        recurrence: Recurrence,
+        from: LocalDate,
+        toExclusive: LocalDate,
+        dayOfMonth: Int? = null,
+    ): List<LocalDate> {
+        val day = dayOfMonth ?: first.dayOfMonth
         if (!toExclusive.isAfter(from)) return emptyList()
         val result = ArrayList<LocalDate>()
         if (recurrence == Recurrence.NONE) {
@@ -31,7 +42,7 @@ object Schedule {
             step++
             date = when (recurrence) {
                 Recurrence.WEEKLY -> first.plusWeeks(step)
-                else -> first.plusMonths(step)
+                else -> onDay(first.plusMonths(step), day)
             }
         }
         return result
@@ -39,7 +50,7 @@ object Schedule {
 
     fun obligationOccurrences(obligation: Obligation, from: LocalDate, toExclusive: LocalDate): List<LocalDate> {
         if (obligation.recurrence == Recurrence.NONE && obligation.isPaid) return emptyList()
-        return occurrences(LocalDate.ofEpochDay(obligation.dueEpochDay), obligation.recurrence, from, toExclusive)
+        return occurrences(LocalDate.ofEpochDay(obligation.dueEpochDay), obligation.recurrence, from, toExclusive, obligation.dayOfMonth)
     }
 
     /**

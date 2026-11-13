@@ -30,7 +30,7 @@ import com.financecontroller.core.database.entity.TransactionEntity
         DebtEntity::class,
         AnnotationEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -106,6 +106,13 @@ internal class SeedData(private val context: Context) : RoomDatabase.Callback() 
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS students")
                 insertCategories(db, context, INCOME_CATEGORIES)
+            }
+        }
+
+        /** Version 3 remembers the day of the month a monthly bill belongs to. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE obligations ADD COLUMN dayOfMonth INTEGER")
             }
         }
     }

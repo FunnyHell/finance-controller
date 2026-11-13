@@ -79,6 +79,7 @@ internal fun ObligationEntity.toDomain() = Obligation(
     dueEpochDay = dueEpochDay,
     recurrence = enumOr(recurrence, Recurrence.NONE),
     isPaid = isPaid,
+    dayOfMonth = dayOfMonth?.takeIf { it in 1..31 },
 )
 
 internal fun Obligation.toEntity(hlc: String) = ObligationEntity(
@@ -92,6 +93,7 @@ internal fun Obligation.toEntity(hlc: String) = ObligationEntity(
     dueEpochDay = dueEpochDay,
     recurrence = recurrence.name,
     isPaid = isPaid,
+    dayOfMonth = dayOfMonth,
     hlc = hlc,
 )
 

@@ -106,6 +106,26 @@ class EngineTest {
     }
 
     @Test
+    fun monthlyBillReturnsToItsDayAfterShortMonths() {
+        val jan31 = LocalDate.of(2027, 1, 31)
+        val feb = Schedule.advance(jan31, Recurrence.MONTHLY, 31)
+        assertEquals(LocalDate.of(2027, 2, 28), feb)
+        assertEquals(LocalDate.of(2027, 3, 31), Schedule.advance(feb, Recurrence.MONTHLY, 31))
+        assertEquals(LocalDate.of(2027, 4, 30), Schedule.advance(LocalDate.of(2027, 3, 31), Recurrence.MONTHLY, 31))
+        assertEquals(LocalDate.of(2028, 2, 29), Schedule.advance(LocalDate.of(2028, 1, 30), Recurrence.MONTHLY, 30))
+
+        // Paid in February, the bill is due on the 28th; the forecast still lands on the 31st afterwards.
+        val bill = bill("rent", 100_000, 0, Recurrence.MONTHLY).copy(dueEpochDay = feb.toEpochDay(), dayOfMonth = 31)
+        val dates = Schedule.obligationOccurrences(bill, feb, LocalDate.of(2027, 6, 1))
+        assertEquals(
+            listOf(LocalDate.of(2027, 2, 28), LocalDate.of(2027, 3, 31), LocalDate.of(2027, 4, 30), LocalDate.of(2027, 5, 31)),
+            dates,
+        )
+        // Without a stored day the date of the bill is used, as before.
+        assertEquals(LocalDate.of(2027, 3, 28), Schedule.advance(feb, Recurrence.MONTHLY))
+    }
+
+    @Test
     fun extraPaymentShortensPayoff() {
         val debts = listOf(
             Debt("a", "Card", 20_000_000, 2_400, 600_000),

@@ -59,6 +59,11 @@ data class Obligation(
     val dueEpochDay: Long,
     val recurrence: Recurrence,
     val isPaid: Boolean = false,
+    /**
+     * Day of the month a monthly bill belongs to (1..31). In a shorter month the due date falls on
+     * the last day and returns to this day afterwards. Null means the day of [dueEpochDay].
+     */
+    val dayOfMonth: Int? = null,
 )
 
 data class IncomeSchedule(

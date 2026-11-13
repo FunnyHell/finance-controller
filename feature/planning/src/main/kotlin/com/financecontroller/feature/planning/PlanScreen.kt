@@ -205,6 +205,12 @@ private fun BillsSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
                             dueEpochDay = due.toEpochDay(),
                             recurrence = recurrence,
                             isPaid = false,
+                            // A date picked by hand sets the day the bill returns to after shorter months.
+                            dayOfMonth = if (obligation != null && due.toEpochDay() == obligation.dueEpochDay) {
+                                obligation.dayOfMonth ?: due.dayOfMonth
+                            } else {
+                                due.dayOfMonth
+                            },
                         ),
                     ),
                 )
