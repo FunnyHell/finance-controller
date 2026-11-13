@@ -1,5 +1,16 @@
 package com.financecontroller.feature.planning
 
+import android.net.Uri
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.domain.model.Category
+import com.financecontroller.core.domain.repository.CategoryRepository
+import com.financecontroller.feature.transactions.title
+import com.financecontroller.core.designsystem.R as Res
+import com.financecontroller.feature.transactions.FormField
+import com.financecontroller.feature.transactions.moneyField
+import com.financecontroller.feature.transactions.FormDialog
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -78,16 +89,20 @@ import kotlinx.coroutines.launch
 
 data class MoreState(
     val accounts: List<Account> = emptyList(),
+    val categories: List<Category> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val sync: SyncState = SyncState(),
 )
 
 sealed interface MoreIntent {
     data class SaveAccount(val account: Account, val desiredBalanceMinor: Long) : MoreIntent
-    data class SaveSettings(val safetyBufferMinor: Long, val currency: String) : MoreIntent
+    data class SaveSafetyBuffer(val safetyBufferMinor: Long) : MoreIntent
+    data class SetCurrency(val symbol: String) : MoreIntent
     data class SetDefaultAccount(val id: String) : MoreIntent
     data class SetWidgetTheme(val theme: WidgetTheme) : MoreIntent
     data class SetWidgetOpacity(val percent: Int) : MoreIntent
+    data class SaveCategory(val category: Category) : MoreIntent
+    data class DeleteCategory(val id: String) : MoreIntent
     data object SyncNow : MoreIntent
     data class AcceptPairing(val payload: String) : MoreIntent
     data object Unpair : MoreIntent
@@ -95,18 +110,20 @@ sealed interface MoreIntent {
 
 sealed interface MoreEffect {
     data class Message(val text: String) : MoreEffect
+    data class MessageRes(val res: Int, val args: List<Any> = emptyList()) : MoreEffect
 }
 
 @HiltViewModel
 class MoreViewModel @Inject constructor(
     private val accounts: AccountRepository,
+    private val categories: CategoryRepository,
     private val settings: SettingsRepository,
     private val sync: SyncController,
 ) : MviViewModel<MoreState, MoreIntent, MoreEffect>(MoreState()) {
 
     init {
         viewModelScope.launch {
-            combine(accounts.observeAll(), settings.settings, sync.state) { a, s, y -> MoreState(a, s, y) }
+            combine(accounts.observeAll(), categories.observeAll(), settings.settings, sync.state) { a, c, s, y -> MoreState(a, c, s, y) }
                 .collect { next -> setState { next } }
         }
     }
@@ -121,33 +138,54 @@ class MoreViewModel @Inject constructor(
                 val correction = intent.desiredBalanceMinor - intent.account.balanceMinor
                 accounts.upsert(intent.account.copy(openingBalanceMinor = intent.account.openingBalanceMinor + correction))
             }
-            is MoreIntent.SaveSettings -> viewModelScope.launch {
-                settings.update { it.copy(safetyBufferMinor = intent.safetyBufferMinor, currencySymbol = intent.currency) }
+            is MoreIntent.SaveSafetyBuffer -> viewModelScope.launch {
+                settings.update { it.copy(safetyBufferMinor = intent.safetyBufferMinor.coerceAtLeast(0)) }
+            }
+            is MoreIntent.SetCurrency -> viewModelScope.launch {
+                val symbol = intent.symbol.trim().take(MAX_SYMBOL_LENGTH)
+                if (symbol.isNotEmpty()) settings.update { it.copy(currencySymbol = symbol) }
             }
             is MoreIntent.SetDefaultAccount -> viewModelScope.launch { settings.update { it.copy(defaultAccountId = intent.id) } }
             is MoreIntent.SetWidgetTheme -> viewModelScope.launch { settings.update { it.copy(widgetTheme = intent.theme) } }
             is MoreIntent.SetWidgetOpacity -> viewModelScope.launch { settings.update { it.copy(widgetOpacityPercent = intent.percent.coerceIn(20, 100)) } }
+            is MoreIntent.SaveCategory -> viewModelScope.launch {
+                val existing = current.categories
+                val category = intent.category.let { category ->
+                    if (existing.any { it.id == category.id }) category
+                    else category.copy(sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: 0) + 1)
+                }
+                categories.upsert(category)
+            }
+            is MoreIntent.DeleteCategory -> viewModelScope.launch { categories.delete(intent.id) }
             MoreIntent.SyncNow -> viewModelScope.launch {
                 val report = sync.syncNow()
-                emit(MoreEffect.Message(report.error ?: "Synced: sent ${report.sent}, received ${report.received}"))
+                val error = report.error
+                emit(if (error != null) MoreEffect.Message(error) else MoreEffect.MessageRes(Res.string.sync_done, listOf(report.sent, report.received)))
             }
             is MoreIntent.AcceptPairing -> {
                 val accepted = sync.acceptPairing(intent.payload)
-                emit(MoreEffect.Message(if (accepted) "Devices paired" else "This is not a pairing code"))
+                emit(MoreEffect.MessageRes(if (accepted) Res.string.pairing_done else Res.string.pairing_invalid))
             }
             MoreIntent.Unpair -> sync.unpair()
         }
     }
+
+    private companion object {
+        const val MAX_SYMBOL_LENGTH = 6
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var editingAccount by remember { mutableStateOf<Account?>(null) }
-    var editingSettings by remember { mutableStateOf(false) }
+    var editingBuffer by remember { mutableStateOf(false) }
+    var pickingCurrency by remember { mutableStateOf(false) }
     var qrPayload by remember { mutableStateOf<String?>(null) }
 
+    val scanPrompt = stringResource(Res.string.scan_prompt)
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { viewModel.onIntent(MoreIntent.AcceptPairing(it)) }
     }
@@ -169,7 +207,11 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
-            if (effect is MoreEffect.Message) Toast.makeText(context, effect.text, Toast.LENGTH_SHORT).show()
+            val text = when (effect) {
+                is MoreEffect.Message -> effect.text
+                is MoreEffect.MessageRes -> context.getString(effect.res, *effect.args.toTypedArray())
+            }
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -177,10 +219,11 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
         modifier = modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("More", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
+        Text(stringResource(Res.string.nav_more), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
 
         OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-            SectionTitle("Accounts")
+            SectionTitle(stringResource(Res.string.accounts))
+            val defaultSuffix = stringResource(Res.string.default_suffix)
             state.accounts.forEach { account ->
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { editingAccount = account }.padding(vertical = 8.dp),
@@ -189,7 +232,7 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
                     Column(Modifier.weight(1f)) {
                         Text(account.name, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            account.type.label + if (account.id == state.settings.defaultAccountId) " · default" else "",
+                            account.type.title() + if (account.id == state.settings.defaultAccountId) defaultSuffix else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = OneUi.OnSurfaceDim,
                         )
@@ -199,14 +242,40 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
             }
         }
 
-        OneUiCard(Modifier.fillMaxWidth(), onClick = { editingSettings = true }) {
-            SectionTitle("Budget settings")
-            Text("Safety buffer: ${Money.format(state.settings.safetyBufferMinor, state.settings.currencySymbol)}", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "A cash gap warning appears when the projected balance drops below this amount.",
-                style = MaterialTheme.typography.bodySmall,
-                color = OneUi.OnSurfaceDim,
+        CategoriesCard(
+            categories = state.categories,
+            onSave = { viewModel.onIntent(MoreIntent.SaveCategory(it)) },
+            onDelete = { viewModel.onIntent(MoreIntent.DeleteCategory(it)) },
+        )
+
+        OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+            SectionTitle(stringResource(Res.string.budget_settings))
+            SettingRow(
+                title = stringResource(Res.string.currency),
+                value = state.settings.currencySymbol,
+                onClick = { pickingCurrency = true },
             )
+            SettingRow(
+                title = stringResource(Res.string.safety_buffer),
+                value = Money.format(state.settings.safetyBufferMinor, state.settings.currencySymbol),
+                hint = stringResource(Res.string.safety_buffer_hint),
+                onClick = { editingBuffer = true },
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SettingRow(
+                    title = stringResource(Res.string.language),
+                    value = java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.getDefault())
+                        .replaceFirstChar { it.titlecase(java.util.Locale.getDefault()) },
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    },
+                )
+            }
         }
 
         SyncCard(
@@ -216,7 +285,7 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
                 scanner.launch(
                     ScanOptions()
                         .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        .setPrompt("Scan the pairing code shown on the other device")
+                        .setPrompt(scanPrompt)
                         .setBeepEnabled(false)
                         .setOrientationLocked(false),
                 )
@@ -226,15 +295,15 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
         )
 
         OneUiCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Widgets")
-            Text("Background", style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
+            SectionTitle(stringResource(Res.string.widgets))
+            Text(stringResource(Res.string.widget_background), style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WidgetTheme.entries.forEach { theme ->
-                    SelectableChip(theme.label, theme == state.settings.widgetTheme, { viewModel.onIntent(MoreIntent.SetWidgetTheme(theme)) })
+                    SelectableChip(theme.title(), theme == state.settings.widgetTheme, { viewModel.onIntent(MoreIntent.SetWidgetTheme(theme)) })
                 }
             }
             VSpace(8.dp)
-            Text("Opacity: ${opacity.toInt()}%", style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
+            Text(stringResource(Res.string.widget_opacity, opacity.toInt()), style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
             Slider(
                 value = opacity,
                 onValueChange = { opacity = (it / 5f).toInt() * 5f },
@@ -242,83 +311,104 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
                 valueRange = 20f..100f,
                 colors = SliderDefaults.colors(thumbColor = OneUi.Accent, activeTrackColor = OneUi.Accent),
             )
-            Text("Applies to all widgets.", style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
+            Text(stringResource(Res.string.widget_applies_all), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
         }
 
         OneUiCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Automation")
+            SectionTitle(stringResource(Res.string.automation))
             StatusPill(
-                if (listenerEnabled) "Notification access is on" else "Notification access is off",
+                stringResource(if (listenerEnabled) Res.string.notification_access_on else Res.string.notification_access_off),
                 if (listenerEnabled) OneUi.Positive else OneUi.Warning,
             )
             VSpace(8.dp)
-            Text(
-                "Bank notifications are parsed on this device only. When a card payment notification arrives, a prompt " +
-                    "with category buttons appears. Turn on access for this app in the list that opens. If the switch is " +
-                    "greyed out: system Settings > Apps > this app > ⋮ > Allow restricted settings.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = OneUi.OnSurfaceDim,
-            )
+            Text(stringResource(Res.string.automation_hint), style = MaterialTheme.typography.bodyMedium, color = OneUi.OnSurfaceDim)
             if (unrecognised.isNotEmpty()) {
                 VSpace(8.dp)
-                Text("Bank notifications that were not recognised (stored only on this device):", style = MaterialTheme.typography.labelMedium, color = OneUi.Warning)
+                Text(stringResource(Res.string.unrecognised_title), style = MaterialTheme.typography.labelMedium, color = OneUi.Warning)
                 unrecognised.forEach { line ->
                     Text(line.take(160), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.padding(top = 4.dp))
                 }
+                Text(
+                    stringResource(Res.string.clear_list),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = OneUi.Accent,
+                    modifier = Modifier
+                        .clickable {
+                            BankNotificationListener.clearUnrecognised(context)
+                            unrecognised = emptyList()
+                        }
+                        .padding(vertical = 8.dp),
+                )
             }
             VSpace(10.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton(
-                    "Notification access",
+                    stringResource(Res.string.notification_access),
                     { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                     filled = false,
                 )
-                PillButton("Test prompt", { BankPrompt.showSample(context, state.settings.currencySymbol) }, filled = false)
+                PillButton(stringResource(Res.string.test_prompt), { BankPrompt.showSample(context, state.settings.currencySymbol) }, filled = false)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    PillButton("Allow prompts", { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, filled = false)
+                    PillButton(stringResource(Res.string.allow_prompts), { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, filled = false)
                 }
             }
         }
+
+        AboutCard()
         VSpace(12.dp)
     }
 
     editingAccount?.let { account ->
-        val name = remember(account) { FormField("Name", account.name) }
-        val balance = remember(account) { FormField("Current balance", Money.plain(account.balanceMinor), androidx.compose.ui.text.input.KeyboardType.Decimal) }
+        val nameLabel = stringResource(Res.string.field_name)
+        val balanceLabel = stringResource(Res.string.current_balance)
+        val name = remember(account) { FormField(nameLabel, account.name) }
+        val balance = remember(account) { moneyField(balanceLabel, account.balanceMinor) }
         FormDialog(
-            title = "Account",
+            title = stringResource(Res.string.field_account),
             fields = listOf(name, balance),
             onDismiss = { editingAccount = null },
-            confirmEnabled = name.text.isNotEmpty(),
+            confirmEnabled = name.text.isNotEmpty() && balance.value.isBlank().not() && balance.signedMoney != null,
             onConfirm = {
-                val desired = balance.value.trim().replace(',', '.').toBigDecimalOrNull()
-                    ?.multiply(java.math.BigDecimal(100))?.setScale(0, java.math.RoundingMode.HALF_UP)?.toLong()
-                    ?: account.balanceMinor
-                viewModel.onIntent(MoreIntent.SaveAccount(account.copy(name = name.text), desired))
+                viewModel.onIntent(MoreIntent.SaveAccount(account.copy(name = name.text), balance.signedMoney ?: account.balanceMinor))
                 editingAccount = null
             },
         ) {
-            PillButton(
-                "Use as default account",
-                {
-                    viewModel.onIntent(MoreIntent.SetDefaultAccount(account.id))
-                    editingAccount = null
-                },
-                filled = false,
-            )
+            if (account.id != state.settings.defaultAccountId) {
+                PillButton(
+                    stringResource(Res.string.use_as_default),
+                    {
+                        viewModel.onIntent(MoreIntent.SetDefaultAccount(account.id))
+                        editingAccount = null
+                    },
+                    filled = false,
+                )
+            }
         }
     }
 
-    if (editingSettings) {
-        val buffer = remember { moneyField("Safety buffer", state.settings.safetyBufferMinor) }
-        val currency = remember { FormField("Currency symbol", state.settings.currencySymbol) }
+    if (editingBuffer) {
+        val bufferLabel = stringResource(Res.string.safety_buffer)
+        val buffer = remember { moneyField(bufferLabel, state.settings.safetyBufferMinor) }
         FormDialog(
-            title = "Budget settings",
-            fields = listOf(buffer, currency),
-            onDismiss = { editingSettings = false },
+            title = stringResource(Res.string.safety_buffer),
+            fields = listOf(buffer),
+            onDismiss = { editingBuffer = false },
             onConfirm = {
-                viewModel.onIntent(MoreIntent.SaveSettings(buffer.money ?: 0, currency.text.ifEmpty { "₽" }))
-                editingSettings = false
+                viewModel.onIntent(MoreIntent.SaveSafetyBuffer(buffer.money ?: 0))
+                editingBuffer = false
+            },
+        ) {
+            Text(stringResource(Res.string.safety_buffer_hint), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
+        }
+    }
+
+    if (pickingCurrency) {
+        CurrencyDialog(
+            current = state.settings.currencySymbol,
+            onDismiss = { pickingCurrency = false },
+            onPick = {
+                viewModel.onIntent(MoreIntent.SetCurrency(it))
+                pickingCurrency = false
             },
         )
     }
@@ -327,40 +417,64 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
         AlertDialog(
             onDismissRequest = { qrPayload = null },
             containerColor = OneUi.Surface,
-            title = { Text("Pair devices") },
+            title = { Text(stringResource(Res.string.pair_devices)) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     QrCode(payload, Modifier.size(240.dp))
                     VSpace(12.dp)
-                    Text(
-                        "Open More → Scan pairing code on the other device. The key is exchanged once and never leaves your local network.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OneUi.OnSurfaceDim,
-                    )
+                    Text(stringResource(Res.string.pair_hint), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
                 }
             },
-            confirmButton = { TextButton(onClick = { qrPayload = null }) { Text("Done") } },
+            confirmButton = { TextButton(onClick = { qrPayload = null }) { Text(stringResource(Res.string.action_done)) } },
         )
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, value: String, onClick: () -> Unit, hint: String? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
+        }
+        Text(value, style = MaterialTheme.typography.titleMedium, color = OneUi.OnSurfaceDim, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun AboutCard() {
+    val context = LocalContext.current
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    OneUiCard(Modifier.fillMaxWidth()) {
+        SectionTitle(stringResource(Res.string.about))
+        Text(stringResource(Res.string.about_version, version), style = MaterialTheme.typography.bodyMedium)
+        VSpace(4.dp)
+        Text(stringResource(Res.string.about_privacy), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
     }
 }
 
 @Composable
 private fun SyncCard(sync: SyncState, onShowQr: () -> Unit, onScan: () -> Unit, onSyncNow: () -> Unit, onUnpair: () -> Unit) {
     OneUiCard(Modifier.fillMaxWidth()) {
-        SectionTitle("Local sync · Wi-Fi only")
+        SectionTitle(stringResource(Res.string.sync_title))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusPill(if (sync.paired) "Paired" else "Not paired", if (sync.paired) OneUi.Positive else OneUi.OnSurfaceDim)
-            StatusPill(if (sync.wifiBound) "Wi-Fi bound" else "No Wi-Fi", if (sync.wifiBound) OneUi.Accent else OneUi.OnSurfaceDim)
-            if (sync.peers.isNotEmpty()) StatusPill("${sync.peers.size} peer", OneUi.Positive)
+            StatusPill(stringResource(if (sync.paired) Res.string.sync_paired else Res.string.sync_not_paired), if (sync.paired) OneUi.Positive else OneUi.OnSurfaceDim)
+            StatusPill(stringResource(if (sync.wifiBound) Res.string.sync_wifi else Res.string.sync_no_wifi), if (sync.wifiBound) OneUi.Accent else OneUi.OnSurfaceDim)
+            if (sync.peers.isNotEmpty()) StatusPill(stringResource(Res.string.sync_peers, sync.peers.size), OneUi.Positive)
         }
         VSpace(8.dp)
-        sync.localAddress?.let { Text("This device: $it", style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim) }
+        sync.localAddress?.let { Text(stringResource(Res.string.sync_this_device, it), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim) }
         sync.peers.forEach { peer ->
             Text("${peer.name} · ${peer.host}:${peer.port}", style = MaterialTheme.typography.bodyMedium)
         }
         sync.lastSyncMillis?.let {
             Text(
-                "Last sync: " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)),
+                stringResource(Res.string.sync_last, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it))),
                 style = MaterialTheme.typography.bodySmall,
                 color = OneUi.OnSurfaceDim,
             )
@@ -368,13 +482,13 @@ private fun SyncCard(sync: SyncState, onShowQr: () -> Unit, onScan: () -> Unit, 
         sync.lastMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim) }
         VSpace(10.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Show code", onShowQr, Modifier.weight(1f), filled = false)
-            PillButton("Scan code", onScan, Modifier.weight(1f), filled = false)
+            PillButton(stringResource(Res.string.sync_show_code), onShowQr, Modifier.weight(1f), filled = false)
+            PillButton(stringResource(Res.string.sync_scan_code), onScan, Modifier.weight(1f), filled = false)
         }
         VSpace(8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Sync now", onSyncNow, Modifier.weight(1f), enabled = sync.paired)
-            PillButton("Unpair", onUnpair, Modifier.weight(1f), filled = false, color = OneUi.Negative, enabled = sync.paired)
+            PillButton(stringResource(Res.string.sync_now), onSyncNow, Modifier.weight(1f), enabled = sync.paired)
+            PillButton(stringResource(Res.string.sync_unpair), onUnpair, Modifier.weight(1f), filled = false, color = OneUi.Negative, enabled = sync.paired)
         }
     }
 }

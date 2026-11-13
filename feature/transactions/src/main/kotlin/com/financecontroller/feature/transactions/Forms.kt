@@ -1,5 +1,7 @@
-package com.financecontroller.feature.planning
+package com.financecontroller.feature.transactions
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,22 +37,33 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-internal class FormField(val label: String, initial: String = "", val keyboard: KeyboardType = KeyboardType.Text) {
+class FormField(val label: String, initial: String = "", val keyboard: KeyboardType = KeyboardType.Text) {
     var value by mutableStateOf(initial)
 
     val text: String get() = value.trim()
     val money: Long? get() = ExpressionEvaluator.evaluateToMinor(value)
+
+    /** Like [money], but a leading minus is allowed (an overdrawn card balance). */
+    val signedMoney: Long?
+        get() {
+            val trimmed = value.trim()
+            return if (trimmed.startsWith('-') || trimmed.startsWith('−')) {
+                ExpressionEvaluator.evaluateToMinor(trimmed.drop(1))?.let { -it }
+            } else {
+                ExpressionEvaluator.evaluateToMinor(trimmed)
+            }
+        }
     val int: Int? get() = value.trim().toIntOrNull()
     val decimal: Double? get() = value.trim().replace(',', '.').toDoubleOrNull()
 }
 
-internal fun moneyField(label: String, minor: Long?) =
+fun moneyField(label: String, minor: Long?) =
     FormField(label, minor?.takeIf { it != 0L }?.let(Money::plain).orEmpty(), KeyboardType.Decimal)
 
-internal fun numberField(label: String, value: Int?) = FormField(label, value?.toString().orEmpty(), KeyboardType.Number)
+fun numberField(label: String, value: Int?) = FormField(label, value?.toString().orEmpty(), KeyboardType.Number)
 
 @Composable
-internal fun FormDialog(
+fun FormDialog(
     title: String,
     fields: List<FormField>,
     onDismiss: () -> Unit,
@@ -81,13 +94,19 @@ internal fun FormDialog(
                 extra()
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm, enabled = confirmEnabled) { Text("Save") } },
+        confirmButton = { TextButton(onClick = onConfirm, enabled = confirmEnabled) { Text(stringResource(Res.string.action_save)) } },
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Delete", color = OneUi.Negative) }
+                    var armed by remember { mutableStateOf(false) }
+                    TextButton(onClick = { if (armed) onDelete() else armed = true }) {
+                        Text(
+                            stringResource(if (armed) Res.string.action_delete_confirm else Res.string.action_delete),
+                            color = OneUi.Negative,
+                        )
+                    }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
             }
         },
     )
@@ -97,7 +116,7 @@ private val DATE_LABEL: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM y
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateChip(label: String, date: LocalDate, onPick: (LocalDate) -> Unit) {
+fun DateChip(label: String, date: LocalDate, onPick: (LocalDate) -> Unit) {
     var open by remember { mutableStateOf(false) }
     SelectableChip(text = "$label: ${date.format(DATE_LABEL)}", selected = false, onClick = { open = true })
     if (open) {
@@ -114,9 +133,9 @@ internal fun DateChip(label: String, date: LocalDate, onPick: (LocalDate) -> Uni
                         }
                         open = false
                     },
-                ) { Text("OK") }
+                ) { Text(stringResource(Res.string.action_ok)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(Res.string.action_cancel)) } },
         ) {
             DatePicker(state = state)
         }
@@ -124,7 +143,7 @@ internal fun DateChip(label: String, date: LocalDate, onPick: (LocalDate) -> Uni
 }
 
 @Composable
-internal fun <T> ChoiceRow(label: String, options: List<T>, selected: T, name: (T) -> String, onSelect: (T) -> Unit) {
+fun <T> ChoiceRow(label: String, options: List<T>, selected: T, name: (T) -> String, onSelect: (T) -> Unit) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
         Row(
@@ -140,22 +159,25 @@ internal fun <T> ChoiceRow(label: String, options: List<T>, selected: T, name: (
 
 /** Confirms a bill payment, letting the real amount differ from the planned one. */
 @Composable
-internal fun PayDialog(
+fun PayDialog(
     name: String,
     plannedMinor: Long,
     onDismiss: () -> Unit,
     onConfirm: (amountMinor: Long, updateEstimate: Boolean) -> Unit,
 ) {
-    val amount = remember(plannedMinor) { moneyField("Amount paid", plannedMinor) }
+    val amountLabel = stringResource(Res.string.pay_amount_paid)
+    val amount = remember(plannedMinor) { moneyField(amountLabel, plannedMinor) }
     var updateEstimate by remember(plannedMinor) { mutableStateOf(false) }
     FormDialog(
-        title = "Paid: $name",
+        title = stringResource(Res.string.pay_title, name),
         fields = listOf(amount),
         onDismiss = onDismiss,
         confirmEnabled = (amount.money ?: 0) > 0,
         onConfirm = { onConfirm(amount.money ?: plannedMinor, updateEstimate) },
     ) {
-        ChoiceRow("Next time expect", listOf(false, true), updateEstimate, { if (it) "This amount" else "Planned amount" }) {
+        val thisAmount = stringResource(Res.string.pay_expect_this)
+        val plannedAmount = stringResource(Res.string.pay_expect_planned)
+        ChoiceRow(stringResource(Res.string.pay_expect_next), listOf(false, true), updateEstimate, { if (it) thisAmount else plannedAmount }) {
             updateEstimate = it
         }
     }

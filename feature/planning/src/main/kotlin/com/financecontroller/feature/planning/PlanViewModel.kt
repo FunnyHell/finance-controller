@@ -10,18 +10,14 @@ import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
-import com.financecontroller.core.domain.model.Student
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.CategoryRepository
 import com.financecontroller.core.domain.repository.DebtRepository
 import com.financecontroller.core.domain.repository.IncomeScheduleRepository
 import com.financecontroller.core.domain.repository.ObligationRepository
-import com.financecontroller.core.domain.repository.StudentRepository
-import com.financecontroller.core.domain.usecase.CompleteLessonUseCase
 import com.financecontroller.core.domain.usecase.FinanceSnapshot
 import com.financecontroller.core.domain.usecase.MarkObligationPaidUseCase
 import com.financecontroller.core.domain.usecase.ObserveFinanceSnapshotUseCase
-import com.financecontroller.core.domain.usecase.RenewPackageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.combine
@@ -32,7 +28,6 @@ data class PlanState(
     val obligations: List<Obligation> = emptyList(),
     val incomes: List<IncomeSchedule> = emptyList(),
     val debts: List<Debt> = emptyList(),
-    val students: List<Student> = emptyList(),
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val strategy: DebtStrategy = DebtStrategy.AVALANCHE,
@@ -58,10 +53,6 @@ sealed interface PlanIntent {
     data class DeleteIncome(val id: String) : PlanIntent
     data class SaveDebt(val value: Debt) : PlanIntent
     data class DeleteDebt(val id: String) : PlanIntent
-    data class SaveStudent(val value: Student) : PlanIntent
-    data class DeleteStudent(val id: String) : PlanIntent
-    data class CompleteLesson(val id: String) : PlanIntent
-    data class RenewPackage(val id: String) : PlanIntent
     data class SetStrategy(val value: DebtStrategy) : PlanIntent
     data class SetExtra(val minor: Long) : PlanIntent
 }
@@ -74,22 +65,18 @@ class PlanViewModel @Inject constructor(
     private val obligations: ObligationRepository,
     private val incomes: IncomeScheduleRepository,
     private val debts: DebtRepository,
-    private val students: StudentRepository,
     private val markPaid: MarkObligationPaidUseCase,
-    private val completeLesson: CompleteLessonUseCase,
-    private val renewPackage: RenewPackageUseCase,
 ) : MviViewModel<PlanState, PlanIntent, Nothing>(PlanState()) {
 
     private data class Lists(
         val obligations: List<Obligation>,
         val incomes: List<IncomeSchedule>,
         val debts: List<Debt>,
-        val students: List<Student>,
     )
 
     init {
-        val lists = combine(obligations.observeAll(), incomes.observeAll(), debts.observeAll(), students.observeAll()) { o, i, d, s ->
-            Lists(o, i, d, s)
+        val lists = combine(obligations.observeAll(), incomes.observeAll(), debts.observeAll()) { o, i, d ->
+            Lists(o, i, d)
         }
         viewModelScope.launch {
             combine(observeSnapshot(), lists, accounts.observeAll(), categories.observeAll()) { snapshot, l, accountList, categoryList ->
@@ -99,7 +86,6 @@ class PlanViewModel @Inject constructor(
                         obligations = l.obligations,
                         incomes = l.incomes,
                         debts = l.debts,
-                        students = l.students,
                         accounts = accountList,
                         categories = categoryList,
                         whatIf = simulate(l.debts, strategy, extraMonthlyMinor),
@@ -118,10 +104,6 @@ class PlanViewModel @Inject constructor(
             is PlanIntent.DeleteIncome -> viewModelScope.launch { incomes.delete(intent.id) }
             is PlanIntent.SaveDebt -> viewModelScope.launch { debts.upsert(intent.value) }
             is PlanIntent.DeleteDebt -> viewModelScope.launch { debts.delete(intent.id) }
-            is PlanIntent.SaveStudent -> viewModelScope.launch { students.upsert(intent.value) }
-            is PlanIntent.DeleteStudent -> viewModelScope.launch { students.delete(intent.id) }
-            is PlanIntent.CompleteLesson -> viewModelScope.launch { completeLesson(intent.id) }
-            is PlanIntent.RenewPackage -> viewModelScope.launch { renewPackage(intent.id) }
             is PlanIntent.SetStrategy -> setState {
                 copy(strategy = intent.value, whatIf = simulate(debts, intent.value, extraMonthlyMinor))
             }

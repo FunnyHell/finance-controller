@@ -1,5 +1,6 @@
 package com.financecontroller.feature.widgets
 
+import com.financecontroller.core.designsystem.R as Res
 import android.app.PendingIntent
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -29,7 +30,7 @@ class SafeToSpendTileService : TileService() {
             val snapshot = withContext(Dispatchers.IO) { widgetEntryPoint(applicationContext).observeSnapshot().current() }
             val tile = qsTile ?: return@launch
             val remaining = snapshot.safeToSpend.remainingTodayMinor
-            tile.label = "Safe to spend"
+            tile.label = getString(Res.string.tile_label)
             tile.subtitle = Money.formatCompact(remaining, snapshot.settings.currencySymbol)
             tile.state = if (remaining >= 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             tile.updateTile()

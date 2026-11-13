@@ -6,7 +6,6 @@ import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
-import com.financecontroller.core.domain.model.Student
 import com.financecontroller.core.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
 
@@ -25,6 +24,7 @@ interface CategoryRepository {
 interface TransactionRepository {
     fun observeBetween(fromMillis: Long, toMillisExclusive: Long): Flow<List<Transaction>>
     fun observeRecent(limit: Int): Flow<List<Transaction>>
+    suspend fun get(id: String): Transaction?
     suspend fun upsert(transaction: Transaction)
     suspend fun delete(id: String)
 }
@@ -46,13 +46,6 @@ interface DebtRepository {
     fun observeAll(): Flow<List<Debt>>
     suspend fun get(id: String): Debt?
     suspend fun upsert(debt: Debt)
-    suspend fun delete(id: String)
-}
-
-interface StudentRepository {
-    fun observeAll(): Flow<List<Student>>
-    suspend fun get(id: String): Student?
-    suspend fun upsert(student: Student)
     suspend fun delete(id: String)
 }
 

@@ -2,11 +2,16 @@ package com.financecontroller.core.domain.model
 
 enum class AccountType(val label: String) { CARD("Card"), CASH("Cash"), SAVINGS("Savings") }
 
-enum class Bucket(val label: String) { FIXED("Fixed"), DEBT("Debt"), VARIABLE("Variable"), SAVINGS("Savings") }
+enum class Bucket(val label: String) {
+    FIXED("Fixed"), DEBT("Debt"), VARIABLE("Variable"), SAVINGS("Savings"),
+
+    /** Income categories (salary, side jobs); never part of the spending split. */
+    INCOME("Income"),
+}
 
 enum class TransactionType { INCOME, EXPENSE }
 
-enum class TransactionSource { MANUAL, WIDGET, NOTIFICATION, BILL, LESSON }
+enum class TransactionSource { MANUAL, WIDGET, NOTIFICATION, BILL }
 
 enum class Recurrence(val label: String) { NONE("Once"), WEEKLY("Weekly"), MONTHLY("Monthly") }
 
@@ -71,15 +76,6 @@ data class Debt(
     val balanceMinor: Long,
     val aprBps: Int,
     val minPaymentMinor: Long,
-)
-
-data class Student(
-    val id: String,
-    val name: String,
-    val packageSize: Int,
-    val lessonsRemaining: Int,
-    val packagePriceMinor: Long,
-    val lessonsPerWeek: Int = 1,
 )
 
 enum class WidgetTheme(val label: String) { DARK("Dark"), LIGHT("Light"), SYSTEM("System") }

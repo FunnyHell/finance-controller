@@ -10,14 +10,12 @@ import com.financecontroller.core.domain.model.AppSettings
 import com.financecontroller.core.domain.model.Bucket
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
-import com.financecontroller.core.domain.model.Student
 import com.financecontroller.core.domain.model.Transaction
 import com.financecontroller.core.domain.model.TransactionType
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.IncomeScheduleRepository
 import com.financecontroller.core.domain.repository.ObligationRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
-import com.financecontroller.core.domain.repository.StudentRepository
 import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.core.domain.util.TimeProvider
 import java.time.LocalDate
@@ -70,7 +68,6 @@ object SnapshotCalculator {
         accounts: List<Account>,
         obligations: List<Obligation>,
         incomes: List<IncomeSchedule>,
-        students: List<Student>,
         todayTransactions: List<Transaction>,
         settings: AppSettings,
     ): FinanceSnapshot {
@@ -79,9 +76,9 @@ object SnapshotCalculator {
         val spentToday = todayTransactions
             .filter { it.type == TransactionType.EXPENSE && it.obligationId == null && it.accountId in liquidIds }
             .sumOf { it.amountMinor }
-        val nextIncome = Schedule.nextIncomeDate(today, incomes, students)
+        val nextIncome = Schedule.nextIncomeDate(today, incomes)
         val safe = SafeToSpendCalculator.calculate(today, liquid, obligations, nextIncome, spentToday)
-        val runway = RunwayEngine.project(today, liquid, obligations, incomes, students, settings.safetyBufferMinor)
+        val runway = RunwayEngine.project(today, liquid, obligations, incomes, settings.safetyBufferMinor)
         val agendaEnd = today.plusDays(AGENDA_DAYS)
         val agenda = obligations.flatMap { obligation ->
             val firstDue = LocalDate.ofEpochDay(obligation.dueEpochDay)
@@ -106,7 +103,6 @@ class ObserveFinanceSnapshotUseCase @Inject constructor(
     private val accounts: AccountRepository,
     private val obligations: ObligationRepository,
     private val incomes: IncomeScheduleRepository,
-    private val students: StudentRepository,
     private val transactions: TransactionRepository,
     private val settings: SettingsRepository,
     private val time: TimeProvider,
@@ -114,7 +110,6 @@ class ObserveFinanceSnapshotUseCase @Inject constructor(
     private data class Plan(
         val obligations: List<Obligation>,
         val incomes: List<IncomeSchedule>,
-        val students: List<Student>,
         val settings: AppSettings,
     )
 
@@ -122,11 +117,11 @@ class ObserveFinanceSnapshotUseCase @Inject constructor(
     operator fun invoke(): Flow<FinanceSnapshot> = time.days().flatMapLatest { today ->
         val dayStart = time.startOfDayMillis(today)
         val dayEnd = time.startOfDayMillis(today.plusDays(1))
-        val plan = combine(obligations.observeAll(), incomes.observeAll(), students.observeAll(), settings.settings) { o, i, s, st ->
-            Plan(o, i, s, st)
+        val plan = combine(obligations.observeAll(), incomes.observeAll(), settings.settings) { o, i, st ->
+            Plan(o, i, st)
         }
         combine(accounts.observeAll(), transactions.observeBetween(dayStart, dayEnd), plan) { accountList, todayTx, p ->
-            SnapshotCalculator.calculate(today, accountList, p.obligations, p.incomes, p.students, todayTx, p.settings)
+            SnapshotCalculator.calculate(today, accountList, p.obligations, p.incomes, todayTx, p.settings)
         }
     }
 

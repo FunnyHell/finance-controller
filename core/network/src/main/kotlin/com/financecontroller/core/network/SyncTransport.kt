@@ -1,6 +1,7 @@
 package com.financecontroller.core.network
 
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
@@ -34,6 +35,12 @@ internal class SyncServer(private val handler: suspend (ByteArray) -> ByteArray?
         val server = embeddedServer(CIO, port = port, host = host) {
             routing {
                 post("/sync") {
+                    // Anyone on the Wi-Fi can reach this port, so the body size is checked before it is read.
+                    val length = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                    if (length == null || length > SyncLimits.MAX_BODY_BYTES) {
+                        call.respond(HttpStatusCode.PayloadTooLarge)
+                        return@post
+                    }
                     val reply = handler(call.receive<ByteArray>())
                     if (reply == null) {
                         call.respond(HttpStatusCode.Forbidden)
@@ -83,7 +90,7 @@ internal class SyncClient(private val bindToWifi: (Socket) -> Unit) {
             output.write(head.toByteArray(Charsets.US_ASCII))
             output.write(body)
             output.flush()
-            return parse(socket.getInputStream().readBytes())
+            return parse(readBounded(socket.getInputStream()))
         }
     }
 
@@ -146,4 +153,22 @@ internal class SyncClient(private val bindToWifi: (Socket) -> Unit) {
         val CRLF = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte())
         val HEADER_END = CRLF + CRLF
     }
+}
+
+internal object SyncLimits {
+    /** Upper bound for one sync message; a full history of years of records stays far below it. */
+    const val MAX_BODY_BYTES = 32L * 1024 * 1024
+}
+
+/** Reads the whole stream, failing instead of exhausting memory when a peer sends too much. */
+private fun readBounded(input: java.io.InputStream): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        out.write(buffer, 0, read)
+        if (out.size() > SyncLimits.MAX_BODY_BYTES + 64 * 1024) throw IOException("Sync response too large")
+    }
+    return out.toByteArray()
 }

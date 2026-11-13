@@ -88,7 +88,7 @@ class SystemSurfacesTest {
     fun widgetsRenderOnTheLauncher() = runBlocking {
         val manager = AppWidgetManager.getInstance(context)
         assumeTrue(manager.isRequestPinAppWidgetSupported)
-        entry.addTransaction()(type = TransactionType.INCOME, amountMinor = 9_000_00, incomeSource = "Tutoring")
+        entry.addTransaction()(type = TransactionType.INCOME, amountMinor = 9_000_00, incomeSource = "Salary")
         entry.addTransaction()(type = TransactionType.EXPENSE, amountMinor = 1_250_00, categoryId = "cat-groceries")
 
         val receivers = listOf(

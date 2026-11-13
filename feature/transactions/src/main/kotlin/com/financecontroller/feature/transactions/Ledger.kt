@@ -1,6 +1,9 @@
 package com.financecontroller.feature.transactions
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +55,7 @@ import com.financecontroller.core.domain.model.TransactionType
 import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.core.domain.usecase.ObserveMonthlySummaryUseCase
 import com.financecontroller.core.domain.repository.SettingsRepository
+import com.financecontroller.core.domain.util.DomainText
 import com.financecontroller.core.domain.util.Money
 import com.financecontroller.core.domain.util.TimeProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -64,8 +71,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 
 /** Ledger filters; the names double as deep-link values (financecontroller://ledger?filter=IMPULSE). */
-enum class LedgerFilter(val label: String) {
-    ALL("All"), FIXED("Fixed"), DEBT("Debt"), LIVING("Living"), IMPULSE("Impulse"), INCOME("Income");
+enum class LedgerFilter {
+    ALL, FIXED, DEBT, LIVING, IMPULSE, INCOME;
 
     fun matches(transaction: Transaction, categories: Map<String, Category>): Boolean {
         val bucket = transaction.categoryId?.let { categories[it]?.bucket } ?: Bucket.VARIABLE
@@ -105,9 +112,9 @@ fun Transaction.toUi(
     val income = type == TransactionType.INCOME
     val title = when {
         merchant.isNotBlank() -> merchant
-        income -> incomeSource ?: "Income"
-        isImpulse && category == null -> "Impulse"
-        else -> category?.name ?: note.ifBlank { "Uncategorized" }
+        income -> category?.name ?: incomeSource ?: DomainText.income
+        isImpulse && category == null -> DomainText.impulse
+        else -> category?.name ?: note.ifBlank { DomainText.uncategorized }
     }
     val date = Instant.ofEpochMilli(timestamp).atZone(zone).format(ROW_DATE)
     val details = listOfNotNull(
@@ -115,7 +122,7 @@ fun Transaction.toUi(
         accounts[accountId]?.name,
         category?.name?.takeIf { it != title },
         note.takeIf { it.isNotBlank() && it != title },
-        "auto".takeIf { source == TransactionSource.NOTIFICATION },
+        DomainText.autoTag.takeIf { source == TransactionSource.NOTIFICATION },
     )
     return TransactionUi(
         id = id,
@@ -136,9 +143,14 @@ fun Transaction.toUi(
 private val ROW_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm")
 
 @Composable
-fun TransactionRow(item: TransactionUi, modifier: Modifier = Modifier, onDelete: (() -> Unit)? = null) {
+fun TransactionRow(
+    item: TransactionUi,
+    modifier: Modifier = Modifier,
+    onDelete: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(item.color))
@@ -159,7 +171,7 @@ fun TransactionRow(item: TransactionUi, modifier: Modifier = Modifier, onDelete:
         )
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = OneUi.OnSurfaceDim)
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.action_delete), tint = OneUi.OnSurfaceDim)
             }
         }
     }
@@ -225,19 +237,21 @@ fun LedgerScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(initialFilter) { viewModel.onIntent(LedgerIntent.SetFilter(initialFilter)) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    editingId?.let { id -> TransactionEditorDialog(id, onDismiss = { editingId = null }) }
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Ledger · ${state.month}", style = MaterialTheme.typography.titleLarge)
-                Text("${state.filter.label}: ${state.totalText}", style = MaterialTheme.typography.bodyMedium, color = OneUi.OnSurfaceDim)
+                Text(stringResource(Res.string.ledger_title, monthTitle(state.month)), style = MaterialTheme.typography.titleLarge)
+                Text("${state.filter.title()}: ${state.totalText}", style = MaterialTheme.typography.bodyMedium, color = OneUi.OnSurfaceDim)
             }
             PillButton("‹", { viewModel.onIntent(LedgerIntent.ShiftMonth(-1)) }, filled = false)
             Box(Modifier.size(8.dp))
             PillButton("›", { viewModel.onIntent(LedgerIntent.ShiftMonth(1)) }, filled = false)
             if (onClose != null) {
                 Box(Modifier.size(8.dp))
-                PillButton("Close", onClose, filled = false)
+                PillButton(stringResource(Res.string.action_close), onClose, filled = false)
             }
         }
         VSpace(10.dp)
@@ -247,7 +261,7 @@ fun LedgerScreen(
         ) {
             LedgerFilter.entries.forEach { filter ->
                 SelectableChip(
-                    text = filter.label,
+                    text = filter.title(),
                     selected = filter == state.filter,
                     onClick = { viewModel.onIntent(LedgerIntent.SetFilter(filter)) },
                 )
@@ -256,11 +270,11 @@ fun LedgerScreen(
         VSpace(10.dp)
         OneUiCard(modifier = Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
             if (state.items.isEmpty()) {
-                EmptyHint("No transactions for this filter.")
+                EmptyHint(stringResource(Res.string.ledger_empty))
             } else {
                 LazyColumn {
                     items(state.items, key = { it.id }) { item ->
-                        TransactionRow(item, onDelete = { viewModel.onIntent(LedgerIntent.Delete(item.id)) })
+                        TransactionRow(item, onClick = { editingId = item.id })
                     }
                 }
             }

@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_safe_to_spend">Можно потратить</string>
+    <string name="widget_agenda">Ближайшие платежи</string>
+    <string name="widget_runway">Прогноз остатка</string>
+    <string name="widget_allocation">Распределение за месяц</string>
+    <string name="widget_safe_to_spend_description">Дневной лимит и кнопки быстрого ввода расхода и дохода</string>
+    <string name="widget_agenda_description">Предстоящие платежи с обратным отсчётом; отметьте, чтобы оплатить</string>
+    <string name="widget_runway_description">Прогноз баланса на 14 дней и даты кассовых разрывов</string>
+    <string name="widget_allocation_description">Обязательные, долги, текущие и импульсивные траты за месяц</string>
+    <string name="tile_label">Можно потратить</string>
+    <string name="listener_label">Разбор уведомлений банков</string>
+</resources>

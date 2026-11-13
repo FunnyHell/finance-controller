@@ -6,7 +6,6 @@ import com.financecontroller.core.database.entity.CategoryEntity
 import com.financecontroller.core.database.entity.DebtEntity
 import com.financecontroller.core.database.entity.IncomeScheduleEntity
 import com.financecontroller.core.database.entity.ObligationEntity
-import com.financecontroller.core.database.entity.StudentEntity
 import com.financecontroller.core.database.entity.TransactionEntity
 import com.financecontroller.core.domain.model.Account
 import com.financecontroller.core.domain.model.AccountType
@@ -16,7 +15,6 @@ import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
 import com.financecontroller.core.domain.model.Recurrence
-import com.financecontroller.core.domain.model.Student
 import com.financecontroller.core.domain.model.Transaction
 import com.financecontroller.core.domain.model.TransactionSource
 import com.financecontroller.core.domain.model.TransactionType
@@ -107,7 +105,3 @@ internal fun DebtEntity.toDomain() = Debt(id, name, balanceMinor, aprBps, minPay
 
 internal fun Debt.toEntity(hlc: String) = DebtEntity(id, name, balanceMinor, aprBps, minPaymentMinor, hlc)
 
-internal fun StudentEntity.toDomain() = Student(id, name, packageSize, lessonsRemaining, packagePriceMinor, lessonsPerWeek)
-
-internal fun Student.toEntity(hlc: String) =
-    StudentEntity(id, name, packageSize, lessonsRemaining, packagePriceMinor, lessonsPerWeek, hlc)

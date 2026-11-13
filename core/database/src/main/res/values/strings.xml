@@ -1,0 +1,18 @@
+<resources>
+    <string name="seed_account_card">Card</string>
+    <string name="seed_account_cash">Cash</string>
+    <string name="seed_account_savings">Savings</string>
+    <string name="seed_category_groceries">Groceries</string>
+    <string name="seed_category_eating_out">Eating out</string>
+    <string name="seed_category_transport">Transport</string>
+    <string name="seed_category_health">Health</string>
+    <string name="seed_category_fun">Fun</string>
+    <string name="seed_category_shopping">Shopping</string>
+    <string name="seed_category_rent">Rent</string>
+    <string name="seed_category_utilities">Utilities</string>
+    <string name="seed_category_subscriptions">Subscriptions</string>
+    <string name="seed_category_debt">Debt service</string>
+    <string name="seed_category_savings">Savings</string>
+    <string name="seed_category_salary">Salary</string>
+    <string name="seed_category_other_income">Other income</string>
+</resources>

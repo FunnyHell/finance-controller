@@ -5,7 +5,6 @@ import androidx.room.Room
 import com.financecontroller.core.database.FinanceDatabase
 import com.financecontroller.core.database.SeedData
 import com.financecontroller.core.database.dao.AnnotationDao
-import com.financecontroller.core.database.dao.StudentDao
 import com.financecontroller.core.database.dao.DebtDao
 import com.financecontroller.core.database.dao.IncomeScheduleDao
 import com.financecontroller.core.database.dao.ObligationDao
@@ -34,7 +33,8 @@ object DatabaseModule {
         System.loadLibrary("sqlcipher")
         return Room.databaseBuilder(context, FinanceDatabase::class.java, FinanceDatabase.NAME)
             .openHelperFactory(SupportOpenHelperFactory(passphraseProvider.passphrase()))
-            .addCallback(SeedData)
+            .addMigrations(SeedData.migration1to2(context))
+            .addCallback(SeedData(context))
             .build()
     }
 
@@ -55,9 +55,6 @@ object DatabaseModule {
 
     @Provides
     fun debtDao(db: FinanceDatabase): DebtDao = db.debtDao()
-
-    @Provides
-    fun studentDao(db: FinanceDatabase): StudentDao = db.studentDao()
 
     @Provides
     fun annotationDao(db: FinanceDatabase): AnnotationDao = db.annotationDao()

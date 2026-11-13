@@ -334,6 +334,6 @@ private fun ribbonTooltip(ribbon: Ribbon, layout: SankeyLayoutResult, currency: 
     return buildString {
         append(source?.node?.label ?: "?").append(" → ").append(target?.node?.label ?: "?")
         append('\n').append(Money.format(ribbon.link.valueMinor, currency))
-        if (share != null) append("  ·  ").append(share).append("% of ").append(source?.node?.label ?: "?")
+        if (share != null) append("  ·  ").append(share).append('%')
     }
 }

@@ -1,5 +1,10 @@
 package com.financecontroller.feature.planning
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
+import com.financecontroller.feature.transactions.FormField
+import com.financecontroller.feature.transactions.moneyField
+import com.financecontroller.feature.transactions.FormDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,8 +56,8 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OneUiCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Debts", trailing = { PillButton("Add", { creating = true }, filled = false, minHeight = 36.dp) })
-            if (state.debts.isEmpty()) EmptyHint("No debts tracked. Add a loan or card to plan its payoff.")
+            SectionTitle(stringResource(Res.string.tab_debts), trailing = { PillButton(stringResource(Res.string.action_add), { creating = true }, filled = false, minHeight = 36.dp) })
+            if (state.debts.isEmpty()) EmptyHint(stringResource(Res.string.debts_empty))
             state.debts.forEach { debt ->
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { editing = debt }.padding(vertical = 8.dp),
@@ -61,7 +66,7 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
                     Column(Modifier.weight(1f)) {
                         Text(debt.name, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "%.2f%% APR · min %s".format(debt.aprBps / 100.0, Money.formatCompact(debt.minPaymentMinor, state.currency)),
+                            stringResource(Res.string.debt_line, "%.2f".format(debt.aprBps / 100.0), Money.formatCompact(debt.minPaymentMinor, state.currency)),
                             style = MaterialTheme.typography.bodySmall,
                             color = OneUi.OnSurfaceDim,
                         )
@@ -74,15 +79,15 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
         val whatIf = state.whatIf
         if (whatIf != null) {
             OneUiCard(Modifier.fillMaxWidth()) {
-                SectionTitle("Payoff simulator")
+                SectionTitle(stringResource(Res.string.payoff_simulator))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DebtStrategy.entries.forEach { strategy ->
-                        SelectableChip(strategy.label, strategy == state.strategy, { onIntent(PlanIntent.SetStrategy(strategy)) })
+                        SelectableChip(stringResource(if (strategy == DebtStrategy.AVALANCHE) Res.string.strategy_avalanche else Res.string.strategy_snowball), strategy == state.strategy, { onIntent(PlanIntent.SetStrategy(strategy)) })
                     }
                 }
                 VSpace(12.dp)
                 Text(
-                    "Extra toward principal: ${Money.formatCompact(state.extraMonthlyMinor, state.currency)} / month",
+                    stringResource(Res.string.extra_principal, Money.formatCompact(state.extraMonthlyMinor, state.currency)),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 val max = state.sliderMaxMinor.toFloat()
@@ -100,44 +105,48 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
                     colors = SliderDefaults.colors(thumbColor = OneUi.Accent, activeTrackColor = OneUi.Accent),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Metric("Debt-free in", monthsLabel(whatIf.withExtra), Modifier.weight(1f))
-                    Metric("Months saved", whatIf.monthsSaved.toString(), Modifier.weight(1f), OneUi.Positive)
-                    Metric("Interest saved", Money.formatCompact(whatIf.interestSavedMinor, state.currency), Modifier.weight(1f), OneUi.Positive)
+                    Metric(stringResource(Res.string.debt_free_in), monthsLabel(whatIf.withExtra), Modifier.weight(1f))
+                    Metric(stringResource(Res.string.months_saved), whatIf.monthsSaved.toString(), Modifier.weight(1f), OneUi.Positive)
+                    Metric(stringResource(Res.string.interest_saved), Money.formatCompact(whatIf.interestSavedMinor, state.currency), Modifier.weight(1f), OneUi.Positive)
                 }
                 VSpace(8.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    LegendDot(OneUi.OnSurfaceDim, "Minimum payments only")
-                    LegendDot(OneUi.Accent, "With extra")
+                    LegendDot(OneUi.OnSurfaceDim, stringResource(Res.string.legend_minimum))
+                    LegendDot(OneUi.Accent, stringResource(Res.string.legend_extra))
                 }
                 VSpace(6.dp)
                 val peak = maxOf(whatIf.baseline.balanceTimeline.maxOrNull() ?: 0L, whatIf.withExtra.balanceTimeline.maxOrNull() ?: 0L)
                 Row(Modifier.fillMaxWidth()) {
-                    Text("Total debt", style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.total_debt), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.weight(1f))
                     Text(Money.formatCompact(peak, state.currency), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
                 }
                 PayoffChart(whatIf.baseline, whatIf.withExtra, Modifier.fillMaxWidth().height(110.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    Text("Now", style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.now), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim, modifier = Modifier.weight(1f))
                     Text(
-                        "in " + monthsLabel(if (whatIf.baseline.months >= whatIf.withExtra.months) whatIf.baseline else whatIf.withExtra),
+                        stringResource(Res.string.in_period, monthsLabel(if (whatIf.baseline.months >= whatIf.withExtra.months) whatIf.baseline else whatIf.withExtra)),
                         style = MaterialTheme.typography.bodySmall,
                         color = OneUi.OnSurfaceDim,
                     )
                 }
                 Text(
-                    "Each line is the remaining debt over time, falling to zero when it is paid off. The blue line reaching zero earlier means you are debt-free sooner.",
+                    stringResource(Res.string.payoff_chart_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = OneUi.OnSurfaceDim,
                 )
                 Text(
-                    "Baseline: ${monthsLabel(whatIf.baseline)}, interest ${Money.formatCompact(whatIf.baseline.totalInterestMinor, state.currency)}. " +
-                        "With extra: interest ${Money.formatCompact(whatIf.withExtra.totalInterestMinor, state.currency)}.",
+                    stringResource(
+                        Res.string.payoff_summary,
+                        monthsLabel(whatIf.baseline),
+                        Money.formatCompact(whatIf.baseline.totalInterestMinor, state.currency),
+                        Money.formatCompact(whatIf.withExtra.totalInterestMinor, state.currency),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = OneUi.OnSurfaceDim,
                 )
                 val order = whatIf.withExtra.payoffOrder.mapNotNull { id -> state.debts.firstOrNull { it.id == id }?.name }
                 if (order.size > 1) {
-                    Text("Order: " + order.joinToString(" → "), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
+                    Text(stringResource(Res.string.payoff_order, order.joinToString(" → ")), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
                 }
             }
         }
@@ -145,16 +154,20 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
 
     if (creating || editing != null) {
         val debt = editing
-        val name = remember(debt) { FormField("Name", debt?.name.orEmpty()) }
-        val balance = remember(debt) { moneyField("Outstanding balance", debt?.balanceMinor) }
-        val apr = remember(debt) { FormField("APR, %", debt?.let { "%.2f".format(java.util.Locale.ROOT, it.aprBps / 100.0) }.orEmpty(), KeyboardType.Decimal) }
-        val minimum = remember(debt) { moneyField("Minimum monthly payment", debt?.minPaymentMinor) }
+        val nameLabel = stringResource(Res.string.field_name)
+        val balanceLabel = stringResource(Res.string.field_outstanding)
+        val aprLabel = stringResource(Res.string.field_apr)
+        val minimumLabel = stringResource(Res.string.field_min_payment)
+        val name = remember(debt) { FormField(nameLabel, debt?.name.orEmpty()) }
+        val balance = remember(debt) { moneyField(balanceLabel, debt?.balanceMinor) }
+        val apr = remember(debt) { FormField(aprLabel, debt?.let { "%.2f".format(java.util.Locale.ROOT, it.aprBps / 100.0) }.orEmpty(), KeyboardType.Decimal) }
+        val minimum = remember(debt) { moneyField(minimumLabel, debt?.minPaymentMinor) }
         val close = {
             creating = false
             editing = null
         }
         FormDialog(
-            title = if (debt == null) "New debt" else "Edit debt",
+            title = stringResource(if (debt == null) Res.string.new_debt else Res.string.edit_debt),
             fields = listOf(name, balance, apr, minimum),
             onDismiss = close,
             confirmEnabled = name.text.isNotEmpty() && balance.money != null,
@@ -179,10 +192,11 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
 
 private const val SLIDER_STEP_MINOR = 100_00L
 
+@Composable
 private fun monthsLabel(result: DebtPayoffResult): String = when {
-    !result.feasible -> "never"
-    result.months >= 24 -> "%.1f yr".format(result.months / 12.0)
-    else -> "${result.months} mo"
+    !result.feasible -> stringResource(Res.string.never)
+    result.months >= 24 -> stringResource(Res.string.years_short, "%.1f".format(result.months / 12.0))
+    else -> stringResource(Res.string.months_short, result.months)
 }
 
 @Composable

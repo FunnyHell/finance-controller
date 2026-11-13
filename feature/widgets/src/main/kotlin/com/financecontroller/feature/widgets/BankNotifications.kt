@@ -1,5 +1,6 @@
 package com.financecontroller.feature.widgets
 
+import com.financecontroller.core.designsystem.R as Res
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -111,14 +112,11 @@ class BankNotificationListener : NotificationListenerService() {
 
         scope.launch {
             val currency = entry.settings().settings.first().currencySymbol
-            val shortcuts = if (parsed.isIncome) {
-                listOf("Tutoring" to "Tutoring", "Salary" to "Salary")
-            } else {
-                entry.categories().observeAll().first()
-                    .filter { it.bucket == Bucket.VARIABLE }
-                    .take(2)
-                    .map { it.id to it.name }
-            }
+            val wanted = if (parsed.isIncome) Bucket.INCOME else Bucket.VARIABLE
+            val shortcuts = entry.categories().observeAll().first()
+                .filter { it.bucket == wanted }
+                .take(2)
+                .map { it.id to it.name }
             val draft = BankDraft(
                 promptId = (System.currentTimeMillis() % Int.MAX_VALUE).toInt().coerceAtLeast(1),
                 amountMinor = parsed.amountMinor,
@@ -152,12 +150,16 @@ class BankNotificationListener : NotificationListenerService() {
             prefs.edit().putString(DEBUG_KEY, updated.joinToString("\u0001")).apply()
         }
 
+        fun clearUnrecognised(context: Context) {
+            context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+
         /** Last bank notifications that no template matched; kept on this device to help adding a template. */
         fun recentUnrecognised(context: Context): List<String> =
             context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE).getString(DEBUG_KEY, null)
                 ?.split('\u0001')?.filter { it.isNotEmpty() }.orEmpty()
 
-        private val CURRENCY_HINT = Regex("₽|руб|RUB|USD|EUR|\\$|€|£", RegexOption.IGNORE_CASE)
+        private val CURRENCY_HINT = Regex("₽|руб|RUB|USD|EUR|KZT|BYN|UAH|\\$|€|£|₸|₴", RegexOption.IGNORE_CASE)
 
         /** True once the user has granted notification access to this app in system settings. */
         fun isEnabled(context: Context): Boolean =
@@ -200,16 +202,16 @@ object BankPrompt {
     fun show(context: Context, draft: BankDraft, currency: String) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Detected payments", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Asks for a category when a bank notification is recognised"
+            NotificationChannel(CHANNEL_ID, context.getString(Res.string.channel_detected), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(Res.string.channel_detected_description)
             },
         )
         val sign = if (draft.isIncome) "+" else "−"
         val title = sign + Money.format(draft.amountMinor, currency) + if (draft.merchant.isNotBlank()) " · " + draft.merchant else ""
         val details = buildList {
-            add(if (draft.isIncome) "Tap a source to save" else "Tap a category to save")
-            if (draft.impulse) add("marked as impulse")
-            if (draft.balanceMinor >= 0) add("balance " + Money.format(draft.balanceMinor, currency))
+            add(context.getString(if (draft.isIncome) Res.string.prompt_tap_source else Res.string.prompt_tap_category))
+            if (draft.impulse) add(context.getString(Res.string.prompt_marked_impulse))
+            if (draft.balanceMinor >= 0) add(context.getString(Res.string.prompt_balance, Money.format(draft.balanceMinor, currency)))
         }.joinToString(" · ")
 
         val open = PendingIntent.getActivity(
@@ -239,27 +241,26 @@ object BankPrompt {
         if (draft.firstId.isNotEmpty()) builder.addAction(action(context, draft, 1, draft.firstLabel, ACTION_SAVE, draft.firstId))
         if (draft.secondId.isNotEmpty()) builder.addAction(action(context, draft, 2, draft.secondLabel, ACTION_SAVE, draft.secondId))
         if (!draft.isIncome) {
-            builder.addAction(action(context, draft, 3, if (draft.impulse) "Impulse ✓" else "Impulse", ACTION_TOGGLE_IMPULSE, ""))
+            builder.addAction(action(context, draft, 3, context.getString(Res.string.filter_impulse) + if (draft.impulse) " ✓" else "", ACTION_TOGGLE_IMPULSE, ""))
         }
         manager.notify(draft.promptId, builder.build())
     }
 
     /** Raises a sample prompt so the user can see what a recognised bank notification looks like. */
     fun showSample(context: Context, currency: String) {
-        val shortcuts = listOf("Groceries", "Transport")
         show(
             context,
             BankDraft(
                 promptId = (System.currentTimeMillis() % Int.MAX_VALUE).toInt().coerceAtLeast(1),
                 amountMinor = 450_00,
-                merchant = "Sample shop",
+                merchant = context.getString(Res.string.sample_shop),
                 isIncome = false,
                 balanceMinor = -1,
                 impulse = false,
                 firstId = "",
-                firstLabel = shortcuts[0],
+                firstLabel = "",
                 secondId = "",
-                secondLabel = shortcuts[1],
+                secondLabel = "",
             ),
             currency,
         )
@@ -302,14 +303,15 @@ class BankPromptReceiver : BroadcastReceiver() {
                     }
                     BankPrompt.ACTION_SAVE -> {
                         val choice = intent.getStringExtra(BankPrompt.EXTRA_CHOICE).orEmpty()
+                        val category = entry.categories().observeAll().first().firstOrNull { it.id == choice }
                         entry.addTransaction()(
                             type = if (draft.isIncome) TransactionType.INCOME else TransactionType.EXPENSE,
                             amountMinor = draft.amountMinor,
-                            categoryId = choice.takeIf { !draft.isIncome && it.isNotEmpty() },
+                            categoryId = category?.id,
                             isImpulse = draft.impulse,
                             merchant = draft.merchant,
                             source = TransactionSource.NOTIFICATION,
-                            incomeSource = choice.takeIf { draft.isIncome && it.isNotEmpty() },
+                            incomeSource = category?.name?.takeIf { draft.isIncome },
                         )
                         BankPrompt.dismiss(appContext, draft.promptId)
                     }

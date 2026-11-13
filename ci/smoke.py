@@ -161,7 +161,7 @@ def main():
     assert_alive("open Plan")
     shot("08-plan")
     if not tablet:
-        for chip in ["Tutoring", "Debts", "Runway", "Audit"]:
+        for chip in ["Debts", "Runway", "Audit"]:
             reveal(chip, "Debts")
             tap(chip, pick="first")
             assert_alive(f"plan tab {chip}")

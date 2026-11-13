@@ -1,5 +1,8 @@
 package com.financecontroller.feature.planning
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
+import com.financecontroller.feature.transactions.PayDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +54,9 @@ import com.financecontroller.core.domain.usecase.ObserveFinanceSnapshotUseCase
 import com.financecontroller.core.domain.usecase.ObserveMonthlySummaryUseCase
 import com.financecontroller.core.domain.util.Money
 import com.financecontroller.core.domain.util.TimeProvider
+import com.financecontroller.feature.transactions.TransactionEditorDialog
 import com.financecontroller.feature.transactions.TransactionRow
+import com.financecontroller.feature.transactions.monthTitle
 import com.financecontroller.feature.transactions.TransactionUi
 import com.financecontroller.feature.transactions.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -198,6 +203,8 @@ fun CalendarPane(
     viewModel: CalendarViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var editingId by remember { mutableStateOf<String?>(null) }
+    editingId?.let { id -> TransactionEditorDialog(id, onDismiss = { editingId = null }) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -208,26 +215,26 @@ fun CalendarPane(
             OneUiCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Safe to spend today", style = MaterialTheme.typography.bodyMedium, color = OneUi.OnSurfaceDim)
+                        Text(stringResource(Res.string.safe_to_spend_today), style = MaterialTheme.typography.bodyMedium, color = OneUi.OnSurfaceDim)
                         Text(
                             Money.formatCompact(state.safeTodayMinor, state.currency),
                             style = MaterialTheme.typography.displayMedium,
                             color = if (state.safeTodayMinor < 0) OneUi.Negative else OneUi.OnSurface,
                         )
                         Text(
-                            "Balance ${Money.formatCompact(state.liquidMinor, state.currency)}",
+                            stringResource(Res.string.balance_amount, Money.formatCompact(state.liquidMinor, state.currency)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = OneUi.OnSurfaceDim,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton("+ Expense", { onQuickEntry(TransactionType.EXPENSE) })
-                        PillButton("+ Income", { onQuickEntry(TransactionType.INCOME) }, color = OneUi.Positive)
+                        PillButton(stringResource(Res.string.add_expense), { onQuickEntry(TransactionType.EXPENSE) })
+                        PillButton(stringResource(Res.string.add_income), { onQuickEntry(TransactionType.INCOME) }, color = OneUi.Positive)
                     }
                 }
                 if (state.gapDate != null) {
                     VSpace(10.dp)
-                    StatusPill("Cash gap warning on ${state.gapDate?.format(DateTimeFormatter.ofPattern("d MMM"))}", OneUi.Negative)
+                    StatusPill(stringResource(Res.string.cash_gap_on, state.gapDate?.format(DateTimeFormatter.ofPattern("d MMM")).orEmpty()), OneUi.Negative)
                 }
             }
         }
@@ -235,7 +242,7 @@ fun CalendarPane(
             OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(state.month.format(DateTimeFormatter.ofPattern("LLLL yyyy")), style = MaterialTheme.typography.titleLarge)
+                        Text(monthTitle(state.month), style = MaterialTheme.typography.titleLarge)
                         Text(
                             "+${Money.formatCompact(state.incomeMinor, state.currency)}   −${Money.formatCompact(state.expenseMinor, state.currency)}",
                             style = MaterialTheme.typography.bodySmall,
@@ -248,7 +255,7 @@ fun CalendarPane(
                 }
                 VSpace(8.dp)
                 Row(Modifier.fillMaxWidth()) {
-                    listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach { label ->
+                    java.time.DayOfWeek.entries.map { it.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, java.util.Locale.getDefault()) }.forEach { label ->
                         Text(
                             label,
                             style = MaterialTheme.typography.labelSmall,
@@ -275,16 +282,16 @@ fun CalendarPane(
         }
         item {
             OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                SectionTitle("Agenda · " + state.selected.format(SELECTED_FORMAT))
+                SectionTitle(stringResource(Res.string.agenda_for, state.selected.format(SELECTED_FORMAT)))
                 state.dayProjectedBalanceMinor?.let { balance ->
                     Text(
-                        "Projected balance after the day: ${Money.formatCompact(balance, state.currency)}",
+                        stringResource(Res.string.projected_after_day, Money.formatCompact(balance, state.currency)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = OneUi.OnSurfaceDim,
                         modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
                     )
                 }
-                if (state.dayBills.isEmpty() && state.dayTransactions.isEmpty()) EmptyHint("Nothing on this day.")
+                if (state.dayBills.isEmpty() && state.dayTransactions.isEmpty()) EmptyHint(stringResource(Res.string.nothing_on_day))
                 var paying by remember { mutableStateOf<DayBill?>(null) }
                 paying?.let { bill ->
                     PayDialog(bill.name, bill.amountMinor, { paying = null }) { amount, update ->
@@ -297,7 +304,7 @@ fun CalendarPane(
                         Text(bill.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Money.formatCompact(bill.amountMinor, state.currency), style = MaterialTheme.typography.titleMedium)
                         PillButton(
-                            "Paid",
+                            stringResource(Res.string.action_paid),
                             { paying = bill },
                             Modifier.padding(start = 10.dp),
                             filled = false,
@@ -306,16 +313,16 @@ fun CalendarPane(
                     }
                 }
                 state.dayTransactions.forEach { item ->
-                    TransactionRow(item, onDelete = { viewModel.onIntent(CalendarIntent.Delete(item.id)) })
+                    TransactionRow(item, onClick = { editingId = item.id })
                 }
             }
         }
-        item { SectionTitle("Transactions this month") }
+        item { SectionTitle(stringResource(Res.string.transactions_this_month)) }
         if (state.monthTransactions.isEmpty()) {
-            item { EmptyHint("No transactions this month.") }
+            item { EmptyHint(stringResource(Res.string.no_transactions_month)) }
         }
         items(state.monthTransactions, key = { it.id }) { item ->
-            TransactionRow(item, Modifier.padding(horizontal = 8.dp))
+            TransactionRow(item, Modifier.padding(horizontal = 8.dp), onClick = { editingId = item.id })
         }
     }
 }

@@ -10,7 +10,6 @@ import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.DebtRepository
 import com.financecontroller.core.domain.repository.ObligationRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
-import com.financecontroller.core.domain.repository.StudentRepository
 import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.core.domain.util.TimeProvider
 import java.time.LocalDate
@@ -122,36 +121,6 @@ class MarkObligationPaidUseCase @Inject constructor(
             obligation.copy(dueEpochDay = next.toEpochDay(), amountMinor = if (updateEstimate) paidMinor else obligation.amountMinor)
         }
         obligations.upsert(updated)
-        return true
-    }
-}
-
-class CompleteLessonUseCase @Inject constructor(private val students: StudentRepository) {
-    suspend operator fun invoke(studentId: String): Boolean {
-        val student = students.get(studentId) ?: return false
-        if (student.lessonsRemaining <= 0) return false
-        students.upsert(student.copy(lessonsRemaining = student.lessonsRemaining - 1))
-        return true
-    }
-}
-
-class RenewPackageUseCase @Inject constructor(
-    private val students: StudentRepository,
-    private val addTransaction: AddTransactionUseCase,
-) {
-    suspend operator fun invoke(studentId: String, accountId: String? = null): Boolean {
-        val student = students.get(studentId) ?: return false
-        if (student.packagePriceMinor > 0) {
-            addTransaction(
-                type = TransactionType.INCOME,
-                amountMinor = student.packagePriceMinor,
-                accountId = accountId,
-                note = "${student.name}: ${student.packageSize} lessons",
-                source = TransactionSource.LESSON,
-                incomeSource = "Tutoring",
-            ) ?: return false
-        }
-        students.upsert(student.copy(lessonsRemaining = student.lessonsRemaining + student.packageSize))
         return true
     }
 }

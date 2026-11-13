@@ -2,6 +2,7 @@ package com.financecontroller.core.domain.sankey
 
 import com.financecontroller.core.domain.model.Account
 import com.financecontroller.core.domain.model.Bucket
+import com.financecontroller.core.domain.util.DomainText
 import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Transaction
 import com.financecontroller.core.domain.model.TransactionType
@@ -38,6 +39,7 @@ object SankeyGraphBuilder {
         Bucket.DEBT -> COLOR_DEBT
         Bucket.VARIABLE -> COLOR_VARIABLE
         Bucket.SAVINGS -> COLOR_SAVINGS
+        Bucket.INCOME -> COLOR_INCOME
     }
 
     fun build(transactions: List<Transaction>, accounts: List<Account>, categories: List<Category>): SankeyGraph {
@@ -58,22 +60,22 @@ object SankeyGraphBuilder {
         }
 
         transactions.forEach { tx ->
-            val accountLabel = accountById[tx.accountId]?.name ?: "Account"
+            val accountLabel = accountById[tx.accountId]?.name ?: DomainText.account
             val accountNode = node("acc:${tx.accountId}", accountLabel, 1, COLOR_ACCOUNT)
             if (tx.type == TransactionType.INCOME) {
                 val sourceLabel = tx.incomeSource?.takeIf { it.isNotBlank() }
                     ?: tx.categoryId?.let { categoryById[it]?.name }
-                    ?: "Other income"
+                    ?: DomainText.otherIncome
                 val incomeNode = node("in:$sourceLabel", sourceLabel, 0, COLOR_INCOME)
                 flow(incomeNode, accountNode, tx.amountMinor)
             } else {
                 val category = tx.categoryId?.let { categoryById[it] }
                 val bucket = if (tx.isImpulse) Bucket.VARIABLE else category?.bucket ?: Bucket.VARIABLE
-                val bucketNode = node("bucket:${bucket.name}", bucket.label, 2, bucketColor(bucket))
+                val bucketNode = node("bucket:${bucket.name}", DomainText.bucket(bucket), 2, bucketColor(bucket))
                 val leafNode = when {
-                    tx.isImpulse -> node("leaf:impulse", "Impulse", 3, COLOR_IMPULSE)
+                    tx.isImpulse -> node("leaf:impulse", DomainText.impulse, 3, COLOR_IMPULSE)
                     category != null -> node("leaf:${category.id}", category.name, 3, category.colorArgb)
-                    else -> node("leaf:uncategorized", "Uncategorized", 3, COLOR_NEUTRAL)
+                    else -> node("leaf:uncategorized", DomainText.uncategorized, 3, COLOR_NEUTRAL)
                 }
                 flow(accountNode, bucketNode, tx.amountMinor)
                 flow(bucketNode, leafNode, tx.amountMinor)

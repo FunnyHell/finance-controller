@@ -1,0 +1,18 @@
+<resources>
+    <string name="seed_account_card">Карта</string>
+    <string name="seed_account_cash">Наличные</string>
+    <string name="seed_account_savings">Накопления</string>
+    <string name="seed_category_groceries">Продукты</string>
+    <string name="seed_category_eating_out">Кафе и рестораны</string>
+    <string name="seed_category_transport">Транспорт</string>
+    <string name="seed_category_health">Здоровье</string>
+    <string name="seed_category_fun">Развлечения</string>
+    <string name="seed_category_shopping">Покупки</string>
+    <string name="seed_category_rent">Аренда</string>
+    <string name="seed_category_utilities">Коммунальные услуги</string>
+    <string name="seed_category_subscriptions">Подписки</string>
+    <string name="seed_category_debt">Платежи по долгам</string>
+    <string name="seed_category_savings">Накопления</string>
+    <string name="seed_category_salary">Зарплата</string>
+    <string name="seed_category_other_income">Прочие доходы</string>
+</resources>

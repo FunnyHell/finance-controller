@@ -11,7 +11,6 @@ import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
 import com.financecontroller.core.domain.model.Recurrence
-import com.financecontroller.core.domain.model.Student
 import com.financecontroller.core.domain.util.ExpressionEvaluator
 import com.financecontroller.core.domain.util.Money
 import java.time.LocalDate
@@ -76,29 +75,34 @@ class EngineTest {
     }
 
     @Test
-    fun runwayFlagsCashGapAndAnticipatesRenewal() {
-        val student = Student("s1", "Anna", packageSize = 8, lessonsRemaining = 1, packagePriceMinor = 800_000, lessonsPerWeek = 1)
+    fun runwayFlagsCashGapAndRecovers() {
         val projection = RunwayEngine.project(
             today = today,
             startBalanceMinor = 500_000,
             obligations = listOf(bill("rent", 900_000, 3)),
             incomes = listOf(IncomeSchedule("i1", "Salary", 1_000_000, null, today.plusDays(15).toEpochDay(), Recurrence.MONTHLY)),
-            students = listOf(student),
             safetyBufferMinor = 100_000,
         )
         assertEquals(30, projection.days.size)
         assertEquals(today.plusDays(3), projection.firstGapDate)
-        val renewalDay = projection.days.first { day -> day.events.any { it.kind == RunwayEventKind.ANTICIPATED_RENEWAL } }
-        assertEquals(today.plusDays(7), renewalDay.date)
-        assertEquals(500_000 - 900_000 + 800_000, renewalDay.balanceMinor)
+        val payday = projection.days.first { day -> day.events.any { it.kind == RunwayEventKind.INCOME } }
+        assertEquals(today.plusDays(15), payday.date)
+        assertEquals(500_000 - 900_000 + 1_000_000, payday.balanceMinor)
         assertFalse(projection.days.last().isGap)
     }
 
     @Test
-    fun noRenewalWhilePackageHasLessons() {
-        val student = Student("s1", "Anna", 8, 5, 800_000, 2)
-        assertNull(Schedule.anticipatedRenewal(student, today))
-        assertNotNull(Schedule.anticipatedRenewal(student.copy(lessonsRemaining = 1), today))
+    fun pastIncomeDateRollsForwardWithoutPhantomDeposits() {
+        val salary = IncomeSchedule("i1", "Salary", 1_000_000, null, today.minusMonths(2).plusDays(3).toEpochDay(), Recurrence.MONTHLY)
+        val expected = today.minusMonths(2).plusDays(3).plusMonths(2)
+        assertEquals(expected, Schedule.nextIncomeDate(today, listOf(salary)))
+        assertEquals(expected, Schedule.nextIncomeOccurrence(salary, today))
+        val projection = RunwayEngine.project(today, 500_000, emptyList(), listOf(salary), 0)
+        assertEquals(1, projection.days.sumOf { day -> day.events.count { it.kind == RunwayEventKind.INCOME } })
+        assertEquals(500_000L, projection.days.first().balanceMinor)
+
+        val oneOff = salary.copy(recurrence = Recurrence.NONE)
+        assertNull(Schedule.nextIncomeOccurrence(oneOff, today))
     }
 
     @Test

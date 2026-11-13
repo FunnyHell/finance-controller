@@ -100,19 +100,6 @@ data class DebtEntity(
     @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
 ) : SyncedEntity
 
-@Serializable
-@Entity(tableName = "students", indices = [Index("hlc")])
-data class StudentEntity(
-    @PrimaryKey override val id: String,
-    val name: String,
-    val packageSize: Int,
-    val lessonsRemaining: Int,
-    val packagePriceMinor: Long,
-    val lessonsPerWeek: Int,
-    override val hlc: String,
-    @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
-) : SyncedEntity
-
 /** Stylus strokes drawn over a report; [id] is the report key such as "sankey:2026-11". */
 @Serializable
 @Entity(tableName = "annotations", indices = [Index("hlc")])

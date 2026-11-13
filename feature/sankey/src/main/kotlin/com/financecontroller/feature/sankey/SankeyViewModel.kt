@@ -1,5 +1,6 @@
 package com.financecontroller.feature.sankey
 
+import com.financecontroller.core.domain.util.DomainText
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.viewModelScope
 import com.financecontroller.core.designsystem.MviViewModel
@@ -106,10 +107,10 @@ class SankeyViewModel @Inject constructor(
         }
         summary.transactions.forEach { tx ->
             val category = tx.categoryId?.let { categories[it] }
-            val label = tx.merchant.ifBlank { tx.note.ifBlank { category?.name ?: tx.incomeSource ?: "Entry" } }
+            val label = tx.merchant.ifBlank { tx.note.ifBlank { category?.name ?: tx.incomeSource ?: DomainText.uncategorized } }
             add("acc:${tx.accountId}", label, tx.amountMinor)
             if (tx.type == TransactionType.INCOME) {
-                val source = tx.incomeSource?.takeIf { it.isNotBlank() } ?: category?.name ?: "Other income"
+                val source = tx.incomeSource?.takeIf { it.isNotBlank() } ?: category?.name ?: DomainText.otherIncome
                 add("in:$source", label, tx.amountMinor)
             } else {
                 val bucket = if (tx.isImpulse) Bucket.VARIABLE else category?.bucket ?: Bucket.VARIABLE

@@ -6,7 +6,6 @@ import com.financecontroller.core.database.dao.CategoryDao
 import com.financecontroller.core.database.dao.DebtDao
 import com.financecontroller.core.database.dao.IncomeScheduleDao
 import com.financecontroller.core.database.dao.ObligationDao
-import com.financecontroller.core.database.dao.StudentDao
 import com.financecontroller.core.database.dao.TransactionDao
 import com.financecontroller.core.database.entity.AnnotationEntity
 import com.financecontroller.core.domain.model.Account
@@ -14,7 +13,6 @@ import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
-import com.financecontroller.core.domain.model.Student
 import com.financecontroller.core.domain.model.Transaction
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.AnnotationRepository
@@ -22,7 +20,6 @@ import com.financecontroller.core.domain.repository.CategoryRepository
 import com.financecontroller.core.domain.repository.DebtRepository
 import com.financecontroller.core.domain.repository.IncomeScheduleRepository
 import com.financecontroller.core.domain.repository.ObligationRepository
-import com.financecontroller.core.domain.repository.StudentRepository
 import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.core.domain.sync.HlcSource
 import com.financecontroller.core.domain.util.DataChangeBus
@@ -83,6 +80,8 @@ class TransactionRepositoryImpl @Inject constructor(
 
     override fun observeRecent(limit: Int): Flow<List<Transaction>> =
         dao.observeRecent(limit).map { rows -> rows.map { it.toDomain() } }
+
+    override suspend fun get(id: String): Transaction? = dao.find(id)?.takeIf { !it.isDeleted }?.toDomain()
 
     override suspend fun upsert(transaction: Transaction) {
         dao.upsert(transaction.toEntity(hlc.next()))
@@ -147,27 +146,6 @@ class DebtRepositoryImpl @Inject constructor(
 
     override suspend fun upsert(debt: Debt) {
         dao.upsert(debt.toEntity(hlc.next()))
-        bus.notifyChanged()
-    }
-
-    override suspend fun delete(id: String) {
-        dao.softDelete(id, hlc.next())
-        bus.notifyChanged()
-    }
-}
-
-@Singleton
-class StudentRepositoryImpl @Inject constructor(
-    private val dao: StudentDao,
-    private val hlc: HlcSource,
-    private val bus: DataChangeBus,
-) : StudentRepository {
-    override fun observeAll(): Flow<List<Student>> = dao.observeAll().map { rows -> rows.map { it.toDomain() } }
-
-    override suspend fun get(id: String): Student? = dao.find(id)?.takeIf { !it.isDeleted }?.toDomain()
-
-    override suspend fun upsert(student: Student) {
-        dao.upsert(student.toEntity(hlc.next()))
         bus.notifyChanged()
     }
 

@@ -1,5 +1,8 @@
 package com.financecontroller.feature.sankey
 
+import com.financecontroller.feature.transactions.monthTitle
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +37,9 @@ fun SankeyScreen(modifier: Modifier = Modifier, viewModel: SankeyViewModel = hil
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Money flow · ${state.month}", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(Res.string.money_flow_title, monthTitle(state.month)), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "In ${Money.formatCompact(state.incomeMinor, state.currency)}   Out ${Money.formatCompact(state.expenseMinor, state.currency)}",
+                    stringResource(Res.string.flow_in_out, Money.formatCompact(state.incomeMinor, state.currency), Money.formatCompact(state.expenseMinor, state.currency)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = OneUi.OnSurfaceDim,
                 )
@@ -49,7 +52,7 @@ fun SankeyScreen(modifier: Modifier = Modifier, viewModel: SankeyViewModel = hil
         OneUiCard(modifier = Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(0.dp)) {
             Box(Modifier.fillMaxSize()) {
                 if (state.graph.isEmpty) {
-                    EmptyHint("No transactions this month yet. Log income and expenses to see the flow.", Modifier.padding(16.dp))
+                    EmptyHint(stringResource(Res.string.flow_empty), Modifier.padding(16.dp))
                 } else {
                     SankeyCanvas(
                         graph = state.graph,
@@ -71,16 +74,16 @@ fun SankeyScreen(modifier: Modifier = Modifier, viewModel: SankeyViewModel = hil
         VSpace(10.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SelectableChip(
-                text = if (state.annotating) "Annotating (S Pen)" else "Annotate",
+                text = stringResource(if (state.annotating) Res.string.annotating else Res.string.annotate),
                 selected = state.annotating,
                 onClick = { viewModel.onIntent(SankeyIntent.SetAnnotating(!state.annotating)) },
                 selectedColor = OneUi.Warning,
             )
             if (state.strokes.isNotEmpty()) {
-                SelectableChip("Clear notes", false, { viewModel.onIntent(SankeyIntent.ClearStrokes) })
+                SelectableChip(stringResource(Res.string.clear_notes), false, { viewModel.onIntent(SankeyIntent.ClearStrokes) })
             }
             Text(
-                "Tap a node · pinch to zoom · hover with S Pen",
+                stringResource(Res.string.flow_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = OneUi.OnSurfaceDim,
                 modifier = Modifier.weight(1f),

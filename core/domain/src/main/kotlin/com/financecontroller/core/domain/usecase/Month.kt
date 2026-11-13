@@ -12,6 +12,7 @@ import com.financecontroller.core.domain.repository.DebtRepository
 import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.core.domain.sankey.SankeyGraph
 import com.financecontroller.core.domain.sankey.SankeyGraphBuilder
+import com.financecontroller.core.domain.util.DomainText
 import com.financecontroller.core.domain.util.TimeProvider
 import java.time.Instant
 import java.time.LocalDate
@@ -68,9 +69,9 @@ object MonthlySummaryCalculator {
             .map { (key, list) ->
                 val category = categoryById[key]
                 when {
-                    key == IMPULSE_KEY -> CategoryTotal("Impulse", Bucket.VARIABLE, list.sumOf { it.amountMinor }, list.size, SankeyGraphBuilder.COLOR_IMPULSE)
+                    key == IMPULSE_KEY -> CategoryTotal(DomainText.impulse, Bucket.VARIABLE, list.sumOf { it.amountMinor }, list.size, SankeyGraphBuilder.COLOR_IMPULSE)
                     category != null -> CategoryTotal(category.name, category.bucket, list.sumOf { it.amountMinor }, list.size, category.colorArgb)
-                    else -> CategoryTotal("Uncategorized", Bucket.VARIABLE, list.sumOf { it.amountMinor }, list.size, SankeyGraphBuilder.COLOR_NEUTRAL)
+                    else -> CategoryTotal(DomainText.uncategorized, Bucket.VARIABLE, list.sumOf { it.amountMinor }, list.size, SankeyGraphBuilder.COLOR_NEUTRAL)
                 }
             }
             .sortedByDescending { it.amountMinor }

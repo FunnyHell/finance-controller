@@ -3,6 +3,7 @@ package com.financecontroller.feature.transactions
 import androidx.lifecycle.viewModelScope
 import com.financecontroller.core.designsystem.MviViewModel
 import com.financecontroller.core.domain.model.Account
+import com.financecontroller.core.domain.model.Bucket
 import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.TransactionSource
 import com.financecontroller.core.domain.model.TransactionType
@@ -25,7 +26,6 @@ data class QuickEntryState(
     val categories: List<Category> = emptyList(),
     val selectedAccountId: String? = null,
     val selectedCategoryId: String? = null,
-    val incomeSource: String = INCOME_SOURCES.first(),
     val isImpulse: Boolean = false,
     val note: String = "",
     val merchant: String = "",
@@ -37,9 +37,9 @@ data class QuickEntryState(
     val amountMinor: Long? get() = ExpressionEvaluator.evaluateToMinor(expression)?.takeIf { it > 0 }
     val canSave: Boolean get() = amountMinor != null && selectedAccountId != null && !saving
 
-    companion object {
-        val INCOME_SOURCES = listOf("Tutoring", "Salary", "Other")
-    }
+    /** Categories that fit the current type: income categories for income, everything else for expenses. */
+    val visibleCategories: List<Category>
+        get() = categories.filter { (it.bucket == Bucket.INCOME) == (type == TransactionType.INCOME) }
 }
 
 sealed interface QuickEntryIntent {
@@ -55,7 +55,6 @@ sealed interface QuickEntryIntent {
     data class SetType(val type: TransactionType) : QuickEntryIntent
     data class SelectAccount(val id: String) : QuickEntryIntent
     data class SelectCategory(val id: String) : QuickEntryIntent
-    data class SelectIncomeSource(val name: String) : QuickEntryIntent
     data class SetImpulse(val value: Boolean) : QuickEntryIntent
     data object Save : QuickEntryIntent
 }
@@ -110,12 +109,17 @@ class QuickEntryViewModel @Inject constructor(
             is QuickEntryIntent.Key -> setState { copy(expression = appendKey(expression, intent.symbol)) }
             QuickEntryIntent.Backspace -> setState { copy(expression = expression.dropLast(1)) }
             QuickEntryIntent.Clear -> setState { copy(expression = "") }
-            is QuickEntryIntent.SetType -> setState { copy(type = intent.type, isImpulse = isImpulse && intent.type == TransactionType.EXPENSE) }
+            is QuickEntryIntent.SetType -> setState {
+                copy(
+                    type = intent.type,
+                    isImpulse = isImpulse && intent.type == TransactionType.EXPENSE,
+                    selectedCategoryId = selectedCategoryId.takeIf { intent.type == type },
+                )
+            }
             is QuickEntryIntent.SelectAccount -> setState { copy(selectedAccountId = intent.id) }
             is QuickEntryIntent.SelectCategory -> setState {
                 copy(selectedCategoryId = if (selectedCategoryId == intent.id) null else intent.id)
             }
-            is QuickEntryIntent.SelectIncomeSource -> setState { copy(incomeSource = intent.name) }
             is QuickEntryIntent.SetImpulse -> setState { copy(isImpulse = intent.value) }
             QuickEntryIntent.Save -> save()
         }
@@ -125,18 +129,19 @@ class QuickEntryViewModel @Inject constructor(
         val snapshot = current
         val amount = snapshot.amountMinor ?: return
         if (!snapshot.canSave) return
+        val category = snapshot.visibleCategories.firstOrNull { it.id == snapshot.selectedCategoryId }
         setState { copy(saving = true) }
         viewModelScope.launch {
             val stored = addTransaction(
                 type = snapshot.type,
                 amountMinor = amount,
                 accountId = snapshot.selectedAccountId,
-                categoryId = snapshot.selectedCategoryId.takeIf { snapshot.type == TransactionType.EXPENSE },
+                categoryId = category?.id,
                 isImpulse = snapshot.isImpulse,
                 note = snapshot.note,
                 merchant = snapshot.merchant,
                 source = snapshot.source,
-                incomeSource = snapshot.incomeSource.takeIf { snapshot.type == TransactionType.INCOME },
+                incomeSource = category?.name?.takeIf { snapshot.type == TransactionType.INCOME },
             )
             setState { copy(saving = false, expression = if (stored != null) "" else expression, isImpulse = false, selectedCategoryId = null, merchant = "") }
             if (stored != null) emit(QuickEntryEffect.Saved)

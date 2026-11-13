@@ -1,5 +1,7 @@
 package com.financecontroller.feature.planning
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,7 +58,9 @@ import com.financecontroller.core.domain.usecase.MonthlySummary
 import com.financecontroller.core.domain.usecase.ObserveMonthlySummaryUseCase
 import com.financecontroller.core.domain.util.Money
 import com.financecontroller.core.domain.util.TimeProvider
+import com.financecontroller.feature.transactions.TransactionEditorDialog
 import com.financecontroller.feature.transactions.TransactionRow
+import com.financecontroller.feature.transactions.monthTitle
 import com.financecontroller.feature.transactions.TransactionUi
 import com.financecontroller.feature.transactions.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -167,6 +171,8 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingExport by remember { mutableStateOf<String?>(null) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    editingId?.let { id -> TransactionEditorDialog(id, onDismiss = { editingId = null }) }
 
     val saveDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         val content = pendingExport
@@ -175,7 +181,7 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
             val written = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
             }.isSuccess
-            Toast.makeText(context, if (written) "Exported" else "Export failed", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (written) Res.string.export_done else Res.string.export_failed, Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(Unit) {
@@ -190,9 +196,9 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Audit · ${state.month}", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(Res.string.audit_title, monthTitle(state.month)), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Delta ${Money.formatCompact(state.incomeMinor - state.expenseMinor, state.currency)}",
+                    stringResource(Res.string.audit_delta, Money.formatCompact(state.incomeMinor - state.expenseMinor, state.currency)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (state.incomeMinor >= state.expenseMinor) OneUi.Positive else OneUi.Negative,
                 )
@@ -211,8 +217,8 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AllocationCard(state)
                 OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                    SectionTitle("By category")
-                    if (state.categoryTotals.isEmpty()) EmptyHint("No spending recorded this month.")
+                    SectionTitle(stringResource(Res.string.by_category))
+                    if (state.categoryTotals.isEmpty()) EmptyHint(stringResource(Res.string.no_spending_month))
                     state.categoryTotals.forEach { total ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                             Box(Modifier.size(10.dp).clip(CircleShape).background(Color(total.colorArgb)))
@@ -228,14 +234,14 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
                     }
                 }
                 OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                    SectionTitle("Impulse spending")
-                    if (state.impulse.isEmpty()) EmptyHint("No impulse purchases flagged.")
-                    state.impulse.forEach { TransactionRow(it) }
+                    SectionTitle(stringResource(Res.string.impulse_spending))
+                    if (state.impulse.isEmpty()) EmptyHint(stringResource(Res.string.no_impulse))
+                    state.impulse.forEach { TransactionRow(it, onClick = { editingId = it.id }) }
                 }
                 OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                    SectionTitle("Captured from bank notifications")
-                    if (state.autoParsed.isEmpty()) EmptyHint("Nothing captured automatically yet.")
-                    state.autoParsed.forEach { TransactionRow(it) }
+                    SectionTitle(stringResource(Res.string.captured_from_bank))
+                    if (state.autoParsed.isEmpty()) EmptyHint(stringResource(Res.string.nothing_captured))
+                    state.autoParsed.forEach { TransactionRow(it, onClick = { editingId = it.id }) }
                 }
             }
             AnnotationLayer(
@@ -248,16 +254,16 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
         VSpace(8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SelectableChip(
-                text = if (state.annotating) "Annotating (S Pen)" else "Annotate",
+                text = stringResource(if (state.annotating) Res.string.annotating else Res.string.annotate),
                 selected = state.annotating,
                 onClick = { viewModel.onIntent(AuditIntent.SetAnnotating(!state.annotating)) },
                 selectedColor = OneUi.Warning,
             )
             if (state.strokes.isNotEmpty()) {
-                SelectableChip("Clear notes", false, { viewModel.onIntent(AuditIntent.ClearStrokes) })
+                SelectableChip(stringResource(Res.string.clear_notes), false, { viewModel.onIntent(AuditIntent.ClearStrokes) })
             }
             Box(Modifier.weight(1f))
-            PillButton("Export to Obsidian", { viewModel.onIntent(AuditIntent.Export) }, filled = false, minHeight = 40.dp)
+            PillButton(stringResource(Res.string.export_markdown), { viewModel.onIntent(AuditIntent.Export) }, filled = false, minHeight = 40.dp)
         }
         VSpace(8.dp)
     }
@@ -267,15 +273,15 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
 private fun AllocationCard(state: AuditState) {
     val allocation = state.allocation
     val segments = listOf(
-        Triple("Fixed", allocation.fixedMinor, Color(0xFF8E7CFF)),
-        Triple("Debt", allocation.debtMinor, OneUi.Negative),
-        Triple("Living", allocation.livingMinor, OneUi.Warning),
-        Triple("Impulse", allocation.impulseMinor, OneUi.Impulse),
-        Triple("Savings", allocation.savingsMinor, Color(0xFF35C9D6)),
+        Triple(stringResource(Res.string.bucket_fixed), allocation.fixedMinor, Color(0xFF8E7CFF)),
+        Triple(stringResource(Res.string.bucket_debt), allocation.debtMinor, OneUi.Negative),
+        Triple(stringResource(Res.string.filter_living), allocation.livingMinor, OneUi.Warning),
+        Triple(stringResource(Res.string.filter_impulse), allocation.impulseMinor, OneUi.Impulse),
+        Triple(stringResource(Res.string.bucket_savings), allocation.savingsMinor, Color(0xFF35C9D6)),
     )
     val total = allocation.totalMinor
     OneUiCard(Modifier.fillMaxWidth()) {
-        SectionTitle("Allocation · spent ${Money.formatCompact(total, state.currency)} of ${Money.formatCompact(state.incomeMinor, state.currency)} income")
+        SectionTitle(stringResource(Res.string.allocation_title, Money.formatCompact(total, state.currency), Money.formatCompact(state.incomeMinor, state.currency)))
         Row(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).background(OneUi.SurfaceHigh)) {
             segments.filter { it.second > 0 }.forEach { (_, value, color) ->
                 Box(Modifier.weight(value.toFloat()).height(16.dp).background(color))

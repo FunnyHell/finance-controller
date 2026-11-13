@@ -3,9 +3,7 @@ package com.financecontroller.core.domain.engine
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
 import com.financecontroller.core.domain.model.Recurrence
-import com.financecontroller.core.domain.model.Student
 import java.time.LocalDate
-import kotlin.math.ceil
 
 object Schedule {
 
@@ -44,31 +42,43 @@ object Schedule {
         return occurrences(LocalDate.ofEpochDay(obligation.dueEpochDay), obligation.recurrence, from, toExclusive)
     }
 
-    fun incomeOccurrences(schedule: IncomeSchedule, from: LocalDate, toExclusive: LocalDate): List<LocalDate> =
-        occurrences(LocalDate.ofEpochDay(schedule.nextEpochDay), schedule.recurrence, from, toExclusive)
-
     /**
-     * Expected renewal deposit date for a student whose package is about to run out
-     * (one lesson left or none). Null while the package still has lessons to spare.
+     * Expected income dates within [from, toExclusive). Unlike bills, a past date is not carried
+     * forward: income that was due earlier has either arrived (and is in the balance) or not,
+     * so it must never be projected again.
      */
-    fun anticipatedRenewal(student: Student, today: LocalDate): LocalDate? {
-        if (student.lessonsRemaining > 1 || student.packagePriceMinor <= 0) return null
-        val perWeek = student.lessonsPerWeek.coerceAtLeast(1)
-        val daysUntilExhausted = ceil(student.lessonsRemaining.coerceAtLeast(0) * 7.0 / perWeek).toLong()
-        return today.plusDays(daysUntilExhausted)
+    fun incomeOccurrences(schedule: IncomeSchedule, from: LocalDate, toExclusive: LocalDate): List<LocalDate> {
+        if (!toExclusive.isAfter(from)) return emptyList()
+        val first = LocalDate.ofEpochDay(schedule.nextEpochDay)
+        if (schedule.recurrence == Recurrence.NONE) {
+            return if (!first.isBefore(from) && first.isBefore(toExclusive)) listOf(first) else emptyList()
+        }
+        val result = ArrayList<LocalDate>()
+        var step = 0L
+        var date = first
+        while (date.isBefore(toExclusive)) {
+            if (!date.isBefore(from)) result.add(date)
+            step++
+            date = when (schedule.recurrence) {
+                Recurrence.WEEKLY -> first.plusWeeks(step)
+                else -> first.plusMonths(step)
+            }
+        }
+        return result
     }
+
+    /** The next expected date of [schedule] on or after [today], or null for a one-off income in the past. */
+    fun nextIncomeOccurrence(schedule: IncomeSchedule, today: LocalDate): LocalDate? =
+        incomeOccurrences(schedule, today, today.plusYears(2)).firstOrNull()
 
     /** Earliest expected income strictly after [today], looking [horizonDays] ahead. */
     fun nextIncomeDate(
         today: LocalDate,
         incomes: List<IncomeSchedule>,
-        students: List<Student>,
         horizonDays: Long = 62,
     ): LocalDate? {
         val from = today.plusDays(1)
         val to = today.plusDays(horizonDays)
-        val scheduled = incomes.flatMap { incomeOccurrences(it, from, to) }.filter { it.isAfter(today) }
-        val renewals = students.mapNotNull { anticipatedRenewal(it, today) }.filter { it.isAfter(today) && it.isBefore(to) }
-        return (scheduled + renewals).minOrNull()
+        return incomes.flatMap { incomeOccurrences(it, from, to) }.filter { it.isAfter(today) }.minOrNull()
     }
 }

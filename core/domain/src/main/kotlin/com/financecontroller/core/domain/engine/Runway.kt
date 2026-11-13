@@ -2,10 +2,9 @@ package com.financecontroller.core.domain.engine
 
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
-import com.financecontroller.core.domain.model.Student
 import java.time.LocalDate
 
-enum class RunwayEventKind { INCOME, OBLIGATION, ANTICIPATED_RENEWAL }
+enum class RunwayEventKind { INCOME, OBLIGATION }
 
 data class RunwayEvent(val label: String, val amountMinor: Long, val kind: RunwayEventKind, val refId: String)
 
@@ -44,7 +43,6 @@ object RunwayEngine {
         startBalanceMinor: Long,
         obligations: List<Obligation>,
         incomes: List<IncomeSchedule>,
-        students: List<Student>,
         safetyBufferMinor: Long,
         horizonDays: Int = DEFAULT_HORIZON_DAYS,
     ): RunwayProjection {
@@ -61,15 +59,6 @@ object RunwayEngine {
         incomes.forEach { income ->
             Schedule.incomeOccurrences(income, today, end).forEach { date ->
                 add(date, RunwayEvent(income.name, income.amountMinor, RunwayEventKind.INCOME, income.id))
-            }
-        }
-        students.forEach { student ->
-            val renewal = Schedule.anticipatedRenewal(student, today)
-            if (renewal != null && renewal.isBefore(end)) {
-                add(
-                    renewal,
-                    RunwayEvent("${student.name}: package renewal", student.packagePriceMinor, RunwayEventKind.ANTICIPATED_RENEWAL, student.id),
-                )
             }
         }
 

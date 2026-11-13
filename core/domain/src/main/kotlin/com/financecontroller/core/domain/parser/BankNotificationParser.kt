@@ -95,7 +95,7 @@ class BankNotificationParser @Inject constructor() {
     companion object {
         private const val AMOUNT = "\\d(?:[\\d ,.]*\\d)?"
         private const val CARD_MASK = "(?:[^\\d\\n]{0,30}\\*\\d{4})?"
-        private const val CURRENCY = "₽|руб\\.?|р\\.|р(?![\\p{L}])|RUB|RUR|USD|EUR|\\$|€|£"
+        private const val CURRENCY = "₽|руб\\.?|р\\.|р(?![\\p{L}])|RUB|RUR|USD|EUR|KZT|BYN|UAH|₸|₴|тг\\.?|\\$|€|£"
         private const val BALANCE_WORD = "Баланс|Доступно|Остаток|Balance|Available|Avail\\.?"
 
         private fun compile(pattern: String): Pattern =

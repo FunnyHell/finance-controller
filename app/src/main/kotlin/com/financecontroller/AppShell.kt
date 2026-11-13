@@ -1,5 +1,7 @@
 package com.financecontroller
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -69,15 +71,15 @@ import com.financecontroller.feature.transactions.LedgerFilter
 import com.financecontroller.feature.transactions.LedgerScreen
 import com.financecontroller.feature.transactions.QuickEntryContent
 
-private enum class Destination(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Filled.Home),
-    FLOW("Flow", Icons.Filled.Share),
-    PLAN("Plan", Icons.Filled.DateRange),
-    MORE("More", Icons.Filled.Settings),
+private enum class Destination(val label: Int, val icon: ImageVector) {
+    HOME(Res.string.nav_home, Icons.Filled.Home),
+    FLOW(Res.string.nav_flow, Icons.Filled.Share),
+    PLAN(Res.string.nav_plan, Icons.Filled.DateRange),
+    MORE(Res.string.nav_more, Icons.Filled.Settings),
 }
 
-private enum class DetailTab(val label: String) {
-    FLOW("Money flow"), DEBT("Debt planner"), COMMITMENTS("Bills & income"), AUDIT("Audit")
+private enum class DetailTab(val label: Int) {
+    FLOW(Res.string.money_flow), DEBT(Res.string.debt_planner), COMMITMENTS(Res.string.bills_and_income), AUDIT(Res.string.tab_audit)
 }
 
 /**
@@ -192,7 +194,7 @@ private fun MasterDetail(onQuickEntry: (TransactionType) -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
             ) {
                 DetailTab.entries.forEach { entry ->
-                    SelectableChip(entry.label, entry == tab, { tabName = entry.name })
+                    SelectableChip(stringResource(entry.label), entry == tab, { tabName = entry.name })
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -218,8 +220,8 @@ private fun BottomBar(selected: Destination, onSelect: (Destination) -> Unit) {
                     haptics.click()
                     onSelect(destination)
                 },
-                icon = { Icon(destination.icon, contentDescription = destination.label) },
-                label = { Text(destination.label) },
+                icon = { Icon(destination.icon, contentDescription = stringResource(destination.label)) },
+                label = { Text(stringResource(destination.label)) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.primary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -244,8 +246,8 @@ private fun Rail(destinations: List<Destination>, selected: Destination, onSelec
                     haptics.click()
                     onSelect(destination)
                 },
-                icon = { Icon(destination.icon, contentDescription = destination.label) },
-                label = { Text(if (destination == Destination.HOME && destinations.size == 3) "Dashboard" else destination.label) },
+                icon = { Icon(destination.icon, contentDescription = stringResource(destination.label)) },
+                label = { Text(stringResource(if (destination == Destination.HOME && destinations.size == 3) Res.string.nav_dashboard else destination.label)) },
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.primary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,

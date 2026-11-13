@@ -1,7 +1,31 @@
 # Finance Controller
 
 Offline-first personal finance planner for Android, written in Kotlin and Jetpack Compose.
-Built for two devices: a Galaxy A52 (compact, one-handed) and a Galaxy Tab S6 Lite (master-detail, S Pen).
+It answers one question every day: how much can I spend today without missing a bill.
+Phone and tablet layouts, S Pen annotations, home-screen widgets and Wi-Fi sync between your own devices.
+No account, no server, no analytics. [Русская версия](README.ru.md) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
+
+## Features
+
+- **Safe to spend today**: a daily allowance that reserves upcoming bills and lasts until the next income.
+- **Quick entry** with an arithmetic keypad, from the app, a widget, the Quick Settings tile or a bank notification.
+- **Editable history**: tap any record in the ledger, on Home, in the calendar or in the audit to change or delete it.
+- **Custom categories** for expenses and income, with colours and types (living, fixed, debt, savings, income).
+- **Bills and income**: recurring payments with "paid" tracking; the real amount can differ from the planned one.
+- **30-day runway** with cash-gap warnings, a monthly calendar, a debt payoff planner (avalanche or snowball).
+- **Money flow** (Sankey) and a monthly audit with Markdown export.
+- **Bank notifications** are parsed on the device to suggest records in one tap.
+- **Widgets** with light, dark or system background and adjustable opacity.
+- English and Russian; any currency symbol.
+
+## Install
+
+Download the APK from [Releases](../../releases) and open it on the phone. Android 10 or newer is required.
+Updates install over the previous version as long as they come from the same release channel.
+
+Google Play Protect may warn about an app from an unknown developer: tap **More details → Install anyway**.
+On Android 13+ the notification access switch for a sideloaded app is greyed out until you allow it in
+**Settings › Apps › Finance Controller › ⋮ › Allow restricted settings**.
 
 ## Build
 
@@ -10,7 +34,8 @@ Built for two devices: a Galaxy A52 (compact, one-handed) and a Galaxy Tab S6 Li
 ```
 
 The APK lands in `app/build/outputs/apk/debug/app-debug.apk`. Every push to `main` runs the same
-commands in GitHub Actions and uploads the APK as the `app-debug` artifact.
+commands in GitHub Actions and uploads the APK as the `app-debug` artifact. Pushing a tag such as `v1.0.0`
+builds a signed release APK and attaches it to a GitHub Release.
 
 Requirements: JDK 17, Android SDK 35.
 
@@ -19,13 +44,13 @@ Requirements: JDK 17, Android SDK 35.
 | Module | Contents |
 | --- | --- |
 | `:core:domain` | Pure Kotlin. Models, repository contracts, Safe-to-Spend, runway, debt simulator, HLC, bank notification parser, Sankey graph and layout math, Markdown export. Unit tested. |
-| `:core:database` | Room entities and DAOs, SQLCipher encryption, passphrase wrapped by an Android KeyStore key. |
+| `:core:database` | Room entities, DAOs and migrations, SQLCipher encryption, passphrase wrapped by an Android KeyStore key, localized first-run data. |
 | `:core:data` | Repository implementations, HLC stamping of every write, last-writer-wins sync store. |
 | `:core:network` | LAN sync: Wi-Fi socket binding, NSD and UDP discovery, embedded Ktor server, AES-256-GCM envelopes, WorkManager job. |
-| `:core:designsystem` | One UI theme, squircle surfaces, haptics, MVI base class, S Pen annotation layer. |
-| `:feature:transactions` | Quick entry sheet with arithmetic keypad, ledger. |
+| `:core:designsystem` | One UI theme, squircle surfaces, haptics, MVI base class, S Pen annotation layer, shared strings (`values`, `values-ru`). |
+| `:feature:transactions` | Quick entry sheet with arithmetic keypad, ledger, transaction editor, shared forms and labels. |
 | `:feature:sankey` | Canvas Sankey diagram with pan, zoom, selection and hover tooltips. |
-| `:feature:planning` | Home, bills, income, tutoring ledger, debt planner, calendar, audit, settings and sync UI. |
+| `:feature:planning` | Home, bills, income, debt planner, calendar, audit, categories, settings and sync UI. |
 | `:feature:widgets` | Glance widgets, Quick Settings tile, floating quick-entry activity, bank notification listener. |
 | `:app` | Adaptive shell: bottom bar on compact windows, navigation rail and master-detail on wide ones. |
 
@@ -34,7 +59,8 @@ Requirements: JDK 17, Android SDK 35.
 - **Safe to spend**: `(liquid balance − obligations due before the next income) / days until the next income`.
   It is recomputed from the live balance, so unspent money rolls over and overspending lowers the following days.
 - **Runway**: `B(d) = B(d−1) + Income(d) − Committed(d)` for 30 days. A day below the safety buffer is a cash gap.
-  A student with one prepaid lesson left adds an anticipated renewal deposit to the projection.
+  Unpaid bills stay due until marked paid; a past income date is never projected again, the schedule simply
+  continues with its next occurrence.
 - **Debt planner**: avalanche or snowball with a constant monthly budget; the slider adds extra principal and
   shows months and interest saved against the baseline.
 
@@ -53,16 +79,23 @@ The embedded server listens on the Wi-Fi interface address only.
 The delta cursors assume two devices. With three or more, rows relayed through a third device can be skipped
 until both sides are paired again (re-pairing resets the cursors and triggers a full exchange).
 
+## Translations
+
+UI strings live in `core/designsystem/src/main/res/values/strings.xml` (English) and `values-ru` (Russian);
+first-run account and category names are in `core/database/src/main/res`. To add a language, copy both files into
+`values-xx`, translate them and add the locale to `app/src/main/res/xml/locales_config.xml`.
+On Android 13+ the language can be changed per app in **More › Language**.
+
 ## Permissions
 
 - Notification access (optional): lets the on-device parser read bank notifications. The package allow-list is in
   `BankNotificationListener.BANK_PACKAGES`; the regex templates are in `BankNotificationParser`.
 - Camera: only for scanning the pairing QR code.
 
-## Installing and updating
+## Signing
 
 Builds are signed with one fixed key, and the version code follows the CI run number, so a newer APK
-installs over the old one without uninstalling. Use the `app-release` artifact.
+installs over the old one without uninstalling.
 
 One-time setup: add the repository secrets `SIGNING_KEYSTORE_BASE64` (the keystore, base64),
 `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD`. Locally, set the same names plus `SIGNING_KEYSTORE`

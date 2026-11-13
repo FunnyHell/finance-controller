@@ -11,7 +11,6 @@ import com.financecontroller.core.database.entity.CategoryEntity
 import com.financecontroller.core.database.entity.DebtEntity
 import com.financecontroller.core.database.entity.IncomeScheduleEntity
 import com.financecontroller.core.database.entity.ObligationEntity
-import com.financecontroller.core.database.entity.StudentEntity
 import com.financecontroller.core.database.entity.TransactionEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -131,24 +130,6 @@ interface DebtDao {
     suspend fun upsert(entity: DebtEntity)
 
     @Query("UPDATE debts SET is_deleted = 1, hlc = :hlc WHERE id = :id")
-    suspend fun softDelete(id: String, hlc: String)
-}
-
-@Dao
-interface StudentDao {
-    @Query("SELECT * FROM students WHERE is_deleted = 0 ORDER BY name")
-    fun observeAll(): Flow<List<StudentEntity>>
-
-    @Query("SELECT * FROM students WHERE id = :id")
-    suspend fun find(id: String): StudentEntity?
-
-    @Query("SELECT * FROM students WHERE hlc > :hlc")
-    suspend fun changedSince(hlc: String): List<StudentEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: StudentEntity)
-
-    @Query("UPDATE students SET is_deleted = 1, hlc = :hlc WHERE id = :id")
     suspend fun softDelete(id: String, hlc: String)
 }
 

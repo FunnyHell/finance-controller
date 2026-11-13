@@ -1,5 +1,8 @@
 package com.financecontroller.feature.planning
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
+import com.financecontroller.feature.transactions.PayDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -43,7 +47,10 @@ import com.financecontroller.core.domain.usecase.MarkObligationPaidUseCase
 import com.financecontroller.core.domain.usecase.ObserveFinanceSnapshotUseCase
 import com.financecontroller.core.domain.util.Money
 import com.financecontroller.core.domain.util.TimeProvider
+import com.financecontroller.feature.transactions.TransactionEditorDialog
 import com.financecontroller.feature.transactions.TransactionRow
+import com.financecontroller.feature.transactions.countdownText
+import com.financecontroller.feature.transactions.title
 import com.financecontroller.feature.transactions.TransactionUi
 import com.financecontroller.feature.transactions.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -120,12 +127,14 @@ fun HomeScreen(
     val snapshot = state.snapshot
     val currency = snapshot.settings.currencySymbol
     val safe = snapshot.safeToSpend
+    var editingId by remember { mutableStateOf<String?>(null) }
+    editingId?.let { id -> TransactionEditorDialog(id, onDismiss = { editingId = null }) }
 
     OneUiSplitScaffold(
         modifier = modifier.statusBarsPadding(),
         viewing = {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
-                Text("Safe to spend today", style = MaterialTheme.typography.titleMedium, color = OneUi.OnSurfaceDim)
+                Text(stringResource(Res.string.safe_to_spend_today), style = MaterialTheme.typography.titleMedium, color = OneUi.OnSurfaceDim)
                 Text(
                     text = Money.formatCompact(safe.remainingTodayMinor, currency),
                     style = MaterialTheme.typography.displayLarge,
@@ -134,20 +143,24 @@ fun HomeScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "of ${Money.formatCompact(safe.dailyAllowanceMinor, currency)} a day · " +
-                        "${safe.daysUntilIncome} d to income · balance ${Money.formatCompact(snapshot.liquidBalanceMinor, currency)}",
+                    text = stringResource(
+                        Res.string.home_allowance_line,
+                        Money.formatCompact(safe.dailyAllowanceMinor, currency),
+                        safe.daysUntilIncome,
+                        Money.formatCompact(snapshot.liquidBalanceMinor, currency),
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = OneUi.OnSurfaceDim,
                 )
                 VSpace(10.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (snapshot.runway.hasGap) {
-                        StatusPill("Cash gap on ${snapshot.runway.firstGapDate?.format(DAY_FORMAT)}", OneUi.Negative)
+                        StatusPill(stringResource(Res.string.cash_gap_on, snapshot.runway.firstGapDate?.format(DAY_FORMAT).orEmpty()), OneUi.Negative)
                     } else if (state.loaded) {
-                        StatusPill("Bills covered", OneUi.Positive)
+                        StatusPill(stringResource(Res.string.bills_covered), OneUi.Positive)
                     }
                     if (safe.committedMinor > 0) {
-                        StatusPill("Reserved ${Money.formatCompact(safe.committedMinor, currency)}", OneUi.Accent)
+                        StatusPill(stringResource(Res.string.reserved_amount, Money.formatCompact(safe.committedMinor, currency)), OneUi.Accent)
                     }
                 }
             }
@@ -160,9 +173,9 @@ fun HomeScreen(
             ) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        PillButton("+ Expense", { onQuickEntry(TransactionType.EXPENSE) }, Modifier.weight(1f), minHeight = 56.dp)
+                        PillButton(stringResource(Res.string.add_expense), { onQuickEntry(TransactionType.EXPENSE) }, Modifier.weight(1f), minHeight = 56.dp)
                         PillButton(
-                            "+ Income",
+                            stringResource(Res.string.add_income),
                             { onQuickEntry(TransactionType.INCOME) },
                             Modifier.weight(1f),
                             color = OneUi.Positive,
@@ -173,9 +186,9 @@ fun HomeScreen(
                 item {
                     OneUiCard(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Runway · 30 days", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(stringResource(Res.string.runway_30_days), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             Text(
-                                "low " + Money.formatCompact(snapshot.runway.minBalanceMinor, currency),
+                                stringResource(Res.string.low_amount, Money.formatCompact(snapshot.runway.minBalanceMinor, currency)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (snapshot.runway.hasGap) OneUi.Negative else OneUi.OnSurfaceDim,
                             )
@@ -186,10 +199,10 @@ fun HomeScreen(
                 item { AgendaCard(snapshot.agenda, currency) { id, amount, update -> viewModel.onIntent(HomeIntent.MarkPaid(id, amount, update)) } }
                 item {
                     OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                        SectionTitle("Recent")
-                        if (state.recent.isEmpty()) EmptyHint("Nothing logged yet. Tap + Expense to start.")
+                        SectionTitle(stringResource(Res.string.recent))
+                        if (state.recent.isEmpty()) EmptyHint(stringResource(Res.string.recent_empty))
                         state.recent.take(12).forEach { item ->
-                            TransactionRow(item, onDelete = { viewModel.onIntent(HomeIntent.DeleteTransaction(item.id)) })
+                            TransactionRow(item, onClick = { editingId = item.id })
                         }
                     }
                 }
@@ -208,26 +221,21 @@ internal fun AgendaCard(agenda: List<AgendaItem>, currency: String, modifier: Mo
         }
     }
     OneUiCard(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-        SectionTitle("Upcoming bills")
-        if (agenda.isEmpty()) EmptyHint("No bills in the next 30 days. Add them in Plan.")
+        SectionTitle(stringResource(Res.string.upcoming_bills))
+        if (agenda.isEmpty()) EmptyHint(stringResource(Res.string.upcoming_bills_empty))
         agenda.take(8).forEach { item ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val countdown = when {
-                        item.overdue -> "overdue ${-item.daysLeft} d"
-                        item.daysLeft == 0 -> "today"
-                        item.daysLeft == 1 -> "tomorrow"
-                        else -> "in ${item.daysLeft} d"
-                    }
+                    val countdown = countdownText(LocalContext.current, item.daysLeft, item.overdue)
                     Text(
-                        "$countdown · ${item.date.format(DAY_FORMAT)} · ${item.bucket.label}",
+                        "$countdown · ${item.date.format(DAY_FORMAT)} · ${item.bucket.title()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (item.overdue || item.daysLeft <= 1) OneUi.Warning else OneUi.OnSurfaceDim,
                     )
                 }
                 Text(Money.formatCompact(item.amountMinor, currency), style = MaterialTheme.typography.titleMedium)
-                PillButton("Paid", { paying = item }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
+                PillButton(stringResource(Res.string.action_paid), { paying = item }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
             }
         }
     }

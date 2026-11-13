@@ -1,7 +1,9 @@
 package com.financecontroller.core.database
 
+import android.content.Context
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.financecontroller.core.database.dao.AccountDao
 import com.financecontroller.core.database.dao.AnnotationDao
@@ -9,7 +11,6 @@ import com.financecontroller.core.database.dao.CategoryDao
 import com.financecontroller.core.database.dao.DebtDao
 import com.financecontroller.core.database.dao.IncomeScheduleDao
 import com.financecontroller.core.database.dao.ObligationDao
-import com.financecontroller.core.database.dao.StudentDao
 import com.financecontroller.core.database.dao.TransactionDao
 import com.financecontroller.core.database.entity.AccountEntity
 import com.financecontroller.core.database.entity.AnnotationEntity
@@ -17,7 +18,6 @@ import com.financecontroller.core.database.entity.CategoryEntity
 import com.financecontroller.core.database.entity.DebtEntity
 import com.financecontroller.core.database.entity.IncomeScheduleEntity
 import com.financecontroller.core.database.entity.ObligationEntity
-import com.financecontroller.core.database.entity.StudentEntity
 import com.financecontroller.core.database.entity.TransactionEntity
 
 @Database(
@@ -28,10 +28,9 @@ import com.financecontroller.core.database.entity.TransactionEntity
         ObligationEntity::class,
         IncomeScheduleEntity::class,
         DebtEntity::class,
-        StudentEntity::class,
         AnnotationEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -41,7 +40,6 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun obligationDao(): ObligationDao
     abstract fun incomeScheduleDao(): IncomeScheduleDao
     abstract fun debtDao(): DebtDao
-    abstract fun studentDao(): StudentDao
     abstract fun annotationDao(): AnnotationDao
 
     companion object {
@@ -52,40 +50,63 @@ abstract class FinanceDatabase : RoomDatabase() {
 /**
  * First-run rows. Ids are fixed and the HLC is the lowest possible value, so two devices that
  * were both set up before pairing converge on one set of defaults and any real edit wins.
+ * Names are taken in the language the app runs in on first launch.
  */
-internal object SeedData : RoomDatabase.Callback() {
-
-    private const val SEED_HLC = "000000000000000-0000-seed"
+internal class SeedData(private val context: Context) : RoomDatabase.Callback() {
 
     override fun onCreate(db: SupportSQLiteDatabase) {
         listOf(
-            Triple("acc-card", "Card", "CARD"),
-            Triple("acc-cash", "Cash", "CASH"),
-            Triple("acc-savings", "Savings", "SAVINGS"),
+            Triple("acc-card", R.string.seed_account_card, "CARD"),
+            Triple("acc-cash", R.string.seed_account_cash, "CASH"),
+            Triple("acc-savings", R.string.seed_account_savings, "SAVINGS"),
         ).forEach { (id, name, type) ->
             db.execSQL(
                 "INSERT OR IGNORE INTO accounts (id, name, type, openingBalanceMinor, hlc, is_deleted) VALUES (?, ?, ?, 0, ?, 0)",
-                arrayOf<Any>(id, name, type, SEED_HLC),
+                arrayOf<Any>(id, context.getString(name), type, SEED_HLC),
             )
         }
-        val categories = listOf(
-            arrayOf<Any>("cat-groceries", "Groceries", "VARIABLE", 0xFF4CC38AL),
-            arrayOf<Any>("cat-eating-out", "Eating out", "VARIABLE", 0xFFFFB547L),
-            arrayOf<Any>("cat-transport", "Transport", "VARIABLE", 0xFF5AA9FFL),
-            arrayOf<Any>("cat-health", "Health", "VARIABLE", 0xFFFF7A7AL),
-            arrayOf<Any>("cat-fun", "Fun", "VARIABLE", 0xFFC792EAL),
-            arrayOf<Any>("cat-shopping", "Shopping", "VARIABLE", 0xFFFF9F6EL),
-            arrayOf<Any>("cat-rent", "Rent", "FIXED", 0xFF8E7CFFL),
-            arrayOf<Any>("cat-utilities", "Utilities", "FIXED", 0xFF6F8CFFL),
-            arrayOf<Any>("cat-subscriptions", "Subscriptions", "FIXED", 0xFF9AA5FFL),
-            arrayOf<Any>("cat-debt", "Debt service", "DEBT", 0xFFFF6B6BL),
-            arrayOf<Any>("cat-savings", "Savings", "SAVINGS", 0xFF35C9D6L),
+        insertCategories(db, context, EXPENSE_CATEGORIES + INCOME_CATEGORIES)
+    }
+
+    companion object {
+        private const val SEED_HLC = "000000000000000-0000-seed"
+
+        private class SeedCategory(val id: String, val name: Int, val bucket: String, val color: Long)
+
+        private val EXPENSE_CATEGORIES = listOf(
+            SeedCategory("cat-groceries", R.string.seed_category_groceries, "VARIABLE", 0xFF4CC38AL),
+            SeedCategory("cat-eating-out", R.string.seed_category_eating_out, "VARIABLE", 0xFFFFB547L),
+            SeedCategory("cat-transport", R.string.seed_category_transport, "VARIABLE", 0xFF5AA9FFL),
+            SeedCategory("cat-health", R.string.seed_category_health, "VARIABLE", 0xFFFF7A7AL),
+            SeedCategory("cat-fun", R.string.seed_category_fun, "VARIABLE", 0xFFC792EAL),
+            SeedCategory("cat-shopping", R.string.seed_category_shopping, "VARIABLE", 0xFFFF9F6EL),
+            SeedCategory("cat-rent", R.string.seed_category_rent, "FIXED", 0xFF8E7CFFL),
+            SeedCategory("cat-utilities", R.string.seed_category_utilities, "FIXED", 0xFF6F8CFFL),
+            SeedCategory("cat-subscriptions", R.string.seed_category_subscriptions, "FIXED", 0xFF9AA5FFL),
+            SeedCategory("cat-debt", R.string.seed_category_debt, "DEBT", 0xFFFF6B6BL),
+            SeedCategory("cat-savings", R.string.seed_category_savings, "SAVINGS", 0xFF35C9D6L),
         )
-        categories.forEachIndexed { index, row ->
-            db.execSQL(
-                "INSERT OR IGNORE INTO categories (id, name, bucket, colorArgb, sortOrder, hlc, is_deleted) VALUES (?, ?, ?, ?, ?, ?, 0)",
-                arrayOf<Any>(row[0], row[1], row[2], row[3], index, SEED_HLC),
-            )
+
+        private val INCOME_CATEGORIES = listOf(
+            SeedCategory("cat-income-salary", R.string.seed_category_salary, "INCOME", 0xFF36C28BL),
+            SeedCategory("cat-income-other", R.string.seed_category_other_income, "INCOME", 0xFF7FD6A8L),
+        )
+
+        private fun insertCategories(db: SupportSQLiteDatabase, context: Context, categories: List<SeedCategory>) {
+            categories.forEachIndexed { index, category ->
+                db.execSQL(
+                    "INSERT OR IGNORE INTO categories (id, name, bucket, colorArgb, sortOrder, hlc, is_deleted) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                    arrayOf<Any>(category.id, context.getString(category.name), category.bucket, category.color, index, SEED_HLC),
+                )
+            }
+        }
+
+        /** Version 2 drops the tutoring ledger and adds income categories. */
+        fun migration1to2(context: Context) = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS students")
+                insertCategories(db, context, INCOME_CATEGORIES)
+            }
         }
     }
 }

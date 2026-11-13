@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import com.financecontroller.core.designsystem.FinanceTheme
 import com.financecontroller.core.domain.sync.SyncController
 import com.financecontroller.feature.transactions.LedgerFilter
+import com.financecontroller.feature.transactions.installDomainText
 import com.financecontroller.feature.widgets.DeepLinks
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -34,6 +35,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // The activity carries the per-app language, which the application context may not have yet.
+        installDomainText(this)
         if (savedInstanceState == null) handleDeepLink(intent)
         setContent {
             FinanceTheme {

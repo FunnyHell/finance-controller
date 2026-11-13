@@ -1,5 +1,14 @@
 package com.financecontroller.feature.planning
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
+import com.financecontroller.feature.transactions.FormField
+import com.financecontroller.feature.transactions.moneyField
+import com.financecontroller.feature.transactions.FormDialog
+import com.financecontroller.feature.transactions.DateChip
+import com.financecontroller.feature.transactions.ChoiceRow
+import com.financecontroller.feature.transactions.PayDialog
+import com.financecontroller.feature.transactions.title
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,19 +50,18 @@ import com.financecontroller.core.domain.model.Bucket
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Obligation
 import com.financecontroller.core.domain.model.Recurrence
-import com.financecontroller.core.domain.model.Student
 import com.financecontroller.core.domain.util.Money
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-private enum class PlanTab(val label: String) {
-    BILLS("Bills"), INCOME("Income"), TUTORING("Tutoring"), DEBTS("Debts"), RUNWAY("Runway"), AUDIT("Audit")
+private enum class PlanTab(val label: Int) {
+    BILLS(Res.string.tab_bills), INCOME(Res.string.tab_income), DEBTS(Res.string.tab_debts), RUNWAY(Res.string.tab_runway), AUDIT(Res.string.tab_audit)
 }
 
 private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 
-/** Planning hub for the phone: bills, income, tutoring ledger, debt planner, runway and audit. */
+/** Planning hub for the phone: bills, income, debt planner, runway and audit. */
 @Composable
 fun PlanScreen(modifier: Modifier = Modifier, viewModel: PlanViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -61,14 +69,14 @@ fun PlanScreen(modifier: Modifier = Modifier, viewModel: PlanViewModel = hiltVie
     val tab = PlanTab.valueOf(tabName)
 
     Column(modifier = modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        Text("Plan", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
+        Text(stringResource(Res.string.nav_plan), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
         VSpace(8.dp)
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         ) {
             PlanTab.entries.forEach { entry ->
-                SelectableChip(entry.label, entry == tab, { tabName = entry.name })
+                SelectableChip(stringResource(entry.label), entry == tab, { tabName = entry.name })
             }
         }
         VSpace(10.dp)
@@ -82,7 +90,6 @@ fun PlanScreen(modifier: Modifier = Modifier, viewModel: PlanViewModel = hiltVie
                 when (tab) {
                     PlanTab.BILLS -> BillsSection(state, viewModel::onIntent)
                     PlanTab.INCOME -> IncomeSection(state, viewModel::onIntent)
-                    PlanTab.TUTORING -> TutoringSection(state, viewModel::onIntent)
                     PlanTab.DEBTS -> DebtPlannerSection(state, viewModel::onIntent)
                     PlanTab.RUNWAY -> RunwaySection(state)
                     PlanTab.AUDIT -> Unit
@@ -99,8 +106,6 @@ fun DebtPlannerPane(modifier: Modifier = Modifier, viewModel: PlanViewModel = hi
     val state by viewModel.state.collectAsStateWithLifecycle()
     Column(modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         DebtPlannerSection(state, viewModel::onIntent)
-        VSpace(12.dp)
-        TutoringSection(state, viewModel::onIntent)
     }
 }
 
@@ -138,9 +143,9 @@ private fun BillsSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
     }
 
     OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-        SectionTitle("Fixed obligations", trailing = { PillButton("Add", { creating = true }, filled = false, minHeight = 36.dp) })
+        SectionTitle(stringResource(Res.string.fixed_obligations), trailing = { PillButton(stringResource(Res.string.action_add), { creating = true }, filled = false, minHeight = 36.dp) })
         val open = state.obligations.filter { !(it.recurrence == Recurrence.NONE && it.isPaid) }
-        if (open.isEmpty()) EmptyHint("Rent, loan payments, utilities and subscriptions go here. They are reserved before the daily allowance is computed.")
+        if (open.isEmpty()) EmptyHint(stringResource(Res.string.obligations_empty))
         open.forEach { obligation ->
             val due = LocalDate.ofEpochDay(obligation.dueEpochDay)
             Row(
@@ -150,21 +155,26 @@ private fun BillsSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(obligation.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${due.format(DATE_FORMAT)} · ${obligation.recurrence.label} · ${obligation.bucket.label}",
+                        "${due.format(DATE_FORMAT)} · ${obligation.recurrence.title()} · ${obligation.bucket.title()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (today != LocalDate.MIN && due.isBefore(today)) OneUi.Warning else OneUi.OnSurfaceDim,
                     )
                 }
                 Text(Money.formatCompact(obligation.amountMinor, state.currency), style = MaterialTheme.typography.titleMedium)
-                PillButton("Paid", { paying = obligation }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
+                PillButton(stringResource(Res.string.action_paid), { paying = obligation }, Modifier.padding(start = 10.dp), filled = false, minHeight = 40.dp)
             }
         }
     }
 
     if (creating || editing != null) {
         val obligation = editing
-        val name = remember(obligation) { FormField("Name", obligation?.name.orEmpty()) }
-        val amount = remember(obligation) { moneyField("Amount", obligation?.amountMinor) }
+        val nameLabel = stringResource(Res.string.field_name)
+        val amountLabel = stringResource(Res.string.field_amount)
+        val recurrenceNames = Recurrence.entries.associateWith { it.title() }
+        val bucketNames = Bucket.entries.associateWith { it.title() }
+        val noneLabel = stringResource(Res.string.none)
+        val name = remember(obligation) { FormField(nameLabel, obligation?.name.orEmpty()) }
+        val amount = remember(obligation) { moneyField(amountLabel, obligation?.amountMinor) }
         var due by remember(obligation) { mutableStateOf(obligation?.let { LocalDate.ofEpochDay(it.dueEpochDay) } ?: today.takeIf { it != LocalDate.MIN } ?: LocalDate.now()) }
         var recurrence by remember(obligation) { mutableStateOf(obligation?.recurrence ?: Recurrence.MONTHLY) }
         var bucket by remember(obligation) { mutableStateOf(obligation?.bucket ?: Bucket.FIXED) }
@@ -175,7 +185,7 @@ private fun BillsSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
             editing = null
         }
         FormDialog(
-            title = if (obligation == null) "New obligation" else "Edit obligation",
+            title = stringResource(if (obligation == null) Res.string.new_obligation else Res.string.edit_obligation),
             fields = listOf(name, amount),
             onDismiss = close,
             confirmEnabled = name.text.isNotEmpty() && amount.money != null,
@@ -201,21 +211,21 @@ private fun BillsSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
                 close()
             },
         ) {
-            DateChip("Due", due) { due = it }
-            ChoiceRow("Repeats", Recurrence.entries.toList(), recurrence, { it.label }) { recurrence = it }
-            ChoiceRow("Bucket", listOf(Bucket.FIXED, Bucket.DEBT), bucket, { it.label }) {
+            DateChip(stringResource(Res.string.field_due), due) { due = it }
+            ChoiceRow(stringResource(Res.string.field_repeats), Recurrence.entries.toList(), recurrence, { recurrenceNames.getValue(it) }) { recurrence = it }
+            ChoiceRow(stringResource(Res.string.field_bucket), listOf(Bucket.FIXED, Bucket.DEBT), bucket, { bucketNames.getValue(it) }) {
                 bucket = it
                 categoryId = null
             }
             val bucketCategories = state.categories.filter { it.bucket == bucket }
             if (bucketCategories.size > 1) {
-                ChoiceRow("Category", bucketCategories.map { it.id }, categoryId ?: bucketCategories.first().id, { id ->
+                ChoiceRow(stringResource(Res.string.field_category), bucketCategories.map { it.id }, categoryId ?: bucketCategories.first().id, { id ->
                     bucketCategories.firstOrNull { it.id == id }?.name.orEmpty()
                 }) { categoryId = it }
             }
             if (bucket == Bucket.DEBT && state.debts.isNotEmpty()) {
-                ChoiceRow<String?>("Pays down", listOf<String?>(null) + state.debts.map { it.id }, debtId, { id ->
-                    state.debts.firstOrNull { it.id == id }?.name ?: "None"
+                ChoiceRow<String?>(stringResource(Res.string.field_pays_down), listOf<String?>(null) + state.debts.map { it.id }, debtId, { id ->
+                    state.debts.firstOrNull { it.id == id }?.name ?: noneLabel
                 }) { debtId = it }
             }
         }
@@ -229,8 +239,8 @@ private fun IncomeSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
     val today = state.snapshot.today
 
     OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-        SectionTitle("Expected income", trailing = { PillButton("Add", { creating = true }, filled = false, minHeight = 36.dp) })
-        if (state.incomes.isEmpty()) EmptyHint("Add salary or other scheduled income. The next date sets how many days the balance has to last.")
+        SectionTitle(stringResource(Res.string.expected_income), trailing = { PillButton(stringResource(Res.string.action_add), { creating = true }, filled = false, minHeight = 36.dp) })
+        if (state.incomes.isEmpty()) EmptyHint(stringResource(Res.string.incomes_empty))
         state.incomes.forEach { income ->
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { editing = income }.padding(vertical = 8.dp),
@@ -239,7 +249,7 @@ private fun IncomeSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(income.name, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "${LocalDate.ofEpochDay(income.nextEpochDay).format(DATE_FORMAT)} · ${income.recurrence.label}",
+                        "${(if (today != LocalDate.MIN) Schedule.nextIncomeOccurrence(income, today) else LocalDate.ofEpochDay(income.nextEpochDay))?.format(DATE_FORMAT) ?: "—"} · ${income.recurrence.title()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = OneUi.OnSurfaceDim,
                     )
@@ -251,8 +261,11 @@ private fun IncomeSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
 
     if (creating || editing != null) {
         val income = editing
-        val name = remember(income) { FormField("Name", income?.name.orEmpty()) }
-        val amount = remember(income) { moneyField("Amount", income?.amountMinor) }
+        val nameLabel = stringResource(Res.string.field_name)
+        val amountLabel = stringResource(Res.string.field_amount)
+        val recurrenceNames = Recurrence.entries.associateWith { it.title() }
+        val name = remember(income) { FormField(nameLabel, income?.name.orEmpty()) }
+        val amount = remember(income) { moneyField(amountLabel, income?.amountMinor) }
         var next by remember(income) { mutableStateOf(income?.let { LocalDate.ofEpochDay(it.nextEpochDay) } ?: today.takeIf { it != LocalDate.MIN } ?: LocalDate.now()) }
         var recurrence by remember(income) { mutableStateOf(income?.recurrence ?: Recurrence.MONTHLY) }
         val close = {
@@ -260,7 +273,7 @@ private fun IncomeSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
             editing = null
         }
         FormDialog(
-            title = if (income == null) "New income" else "Edit income",
+            title = stringResource(if (income == null) Res.string.new_income else Res.string.edit_income),
             fields = listOf(name, amount),
             onDismiss = close,
             confirmEnabled = name.text.isNotEmpty() && amount.money != null,
@@ -281,83 +294,9 @@ private fun IncomeSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
                 close()
             },
         ) {
-            DateChip("Next", next) { next = it }
-            ChoiceRow("Repeats", Recurrence.entries.toList(), recurrence, { it.label }) { recurrence = it }
+            DateChip(stringResource(Res.string.field_next), next) { next = it }
+            ChoiceRow(stringResource(Res.string.field_repeats), Recurrence.entries.toList(), recurrence, { recurrenceNames.getValue(it) }) { recurrence = it }
         }
-    }
-}
-
-@Composable
-internal fun TutoringSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
-    var editing by remember { mutableStateOf<Student?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    val today = state.snapshot.today
-
-    OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-        SectionTitle("Tutoring ledger", trailing = { PillButton("Add", { creating = true }, filled = false, minHeight = 36.dp) })
-        if (state.students.isEmpty()) EmptyHint("Track prepaid lesson packages. When one lesson is left, the expected renewal joins the runway forecast.")
-        state.students.forEach { student ->
-            val renewal = if (today != LocalDate.MIN) Schedule.anticipatedRenewal(student, today) else null
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { editing = student }) {
-                    Column(Modifier.weight(1f)) {
-                        Text(student.name, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "${student.packageSize} prepaid / ${student.lessonsRemaining} remaining · " +
-                                Money.formatCompact(student.packagePriceMinor, state.currency),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (student.lessonsRemaining <= 1) OneUi.Warning else OneUi.OnSurfaceDim,
-                        )
-                    }
-                    if (renewal != null) StatusPill("renewal ~${renewal.format(DATE_FORMAT)}", OneUi.Positive)
-                }
-                VSpace(6.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(
-                        "Lesson done",
-                        { onIntent(PlanIntent.CompleteLesson(student.id)) },
-                        enabled = student.lessonsRemaining > 0,
-                        minHeight = 40.dp,
-                    )
-                    PillButton("Package paid", { onIntent(PlanIntent.RenewPackage(student.id)) }, filled = false, color = OneUi.Positive, minHeight = 40.dp)
-                }
-            }
-        }
-    }
-
-    if (creating || editing != null) {
-        val student = editing
-        val name = remember(student) { FormField("Student", student?.name.orEmpty()) }
-        val size = remember(student) { numberField("Lessons in a package", student?.packageSize ?: 8) }
-        val remaining = remember(student) { numberField("Lessons remaining", student?.lessonsRemaining ?: 8) }
-        val price = remember(student) { moneyField("Package price", student?.packagePriceMinor) }
-        val perWeek = remember(student) { numberField("Lessons per week", student?.lessonsPerWeek ?: 1) }
-        val close = {
-            creating = false
-            editing = null
-        }
-        FormDialog(
-            title = if (student == null) "New student" else "Edit student",
-            fields = listOf(name, size, remaining, price, perWeek),
-            onDismiss = close,
-            confirmEnabled = name.text.isNotEmpty() && size.int != null,
-            onDelete = student?.let { { onIntent(PlanIntent.DeleteStudent(it.id)); close() } },
-            onConfirm = {
-                onIntent(
-                    PlanIntent.SaveStudent(
-                        Student(
-                            id = student?.id ?: UUID.randomUUID().toString(),
-                            name = name.text,
-                            packageSize = (size.int ?: 1).coerceAtLeast(1),
-                            lessonsRemaining = (remaining.int ?: 0).coerceAtLeast(0),
-                            packagePriceMinor = price.money ?: 0,
-                            lessonsPerWeek = (perWeek.int ?: 1).coerceAtLeast(1),
-                        ),
-                    ),
-                )
-                close()
-            },
-        )
     }
 }
 
@@ -365,16 +304,19 @@ internal fun TutoringSection(state: PlanState, onIntent: (PlanIntent) -> Unit) {
 private fun RunwaySection(state: PlanState) {
     val runway = state.snapshot.runway
     OneUiCard(Modifier.fillMaxWidth()) {
-        SectionTitle("Cash flow runway · 30 days")
+        SectionTitle(stringResource(Res.string.runway_section))
         if (runway.hasGap) {
             StatusPill(
-                "Cash gap warning: balance falls below the ${Money.formatCompact(runway.safetyBufferMinor, state.currency)} buffer on " +
-                    "${runway.firstGapDate?.format(DATE_FORMAT)}",
+                stringResource(
+                    Res.string.cash_gap_warning,
+                    Money.formatCompact(runway.safetyBufferMinor, state.currency),
+                    runway.firstGapDate?.format(DATE_FORMAT).orEmpty(),
+                ),
                 OneUi.Negative,
                 Modifier.fillMaxWidth(),
             )
         } else {
-            StatusPill("No cash gap projected", OneUi.Positive)
+            StatusPill(stringResource(Res.string.no_cash_gap), OneUi.Positive)
         }
         RunwayChart(runway, Modifier.fillMaxWidth().height(140.dp).padding(top = 10.dp))
         VSpace(6.dp)
@@ -389,7 +331,6 @@ private fun RunwaySection(state: PlanState) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = when (event.kind) {
                                 RunwayEventKind.INCOME -> OneUi.Positive
-                                RunwayEventKind.ANTICIPATED_RENEWAL -> OneUi.Positive.copy(alpha = 0.7f)
                                 RunwayEventKind.OBLIGATION -> OneUi.OnSurface
                             },
                             maxLines = 1,

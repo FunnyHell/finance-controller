@@ -1,5 +1,7 @@
 package com.financecontroller.feature.transactions
 
+import androidx.compose.ui.res.stringResource
+import com.financecontroller.core.designsystem.R as Res
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -74,11 +76,11 @@ private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent
 
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SelectableChip("Expense", isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.EXPENSE)) })
-            SelectableChip("Income", !isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.INCOME)) }, selectedColor = OneUi.Positive)
+            SelectableChip(stringResource(Res.string.type_expense), isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.EXPENSE)) })
+            SelectableChip(stringResource(Res.string.type_income), !isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.INCOME)) }, selectedColor = OneUi.Positive)
             Box(Modifier.weight(1f))
             Text(
-                text = "Left today " + Money.formatCompact(state.remainingTodayMinor, state.currency),
+                text = stringResource(Res.string.left_today, Money.formatCompact(state.remainingTodayMinor, state.currency)),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (state.remainingTodayMinor < 0) OneUi.Negative else OneUi.OnSurfaceDim,
             )
@@ -103,31 +105,21 @@ private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         ) {
-            if (isExpense) {
-                state.categories.forEach { category ->
-                    SelectableChip(
-                        text = category.name,
-                        selected = category.id == state.selectedCategoryId,
-                        onClick = { onIntent(QuickEntryIntent.SelectCategory(category.id)) },
-                        leadingDot = Color(category.colorArgb),
-                    )
-                }
-            } else {
-                QuickEntryState.INCOME_SOURCES.forEach { name ->
-                    SelectableChip(
-                        text = name,
-                        selected = name == state.incomeSource,
-                        onClick = { onIntent(QuickEntryIntent.SelectIncomeSource(name)) },
-                        selectedColor = OneUi.Positive,
-                    )
-                }
+            state.visibleCategories.forEach { category ->
+                SelectableChip(
+                    text = category.name,
+                    selected = category.id == state.selectedCategoryId,
+                    onClick = { onIntent(QuickEntryIntent.SelectCategory(category.id)) },
+                    leadingDot = Color(category.colorArgb),
+                    selectedColor = if (isExpense) MaterialTheme.colorScheme.primary else OneUi.Positive,
+                )
             }
         }
 
         if (isExpense) {
             VSpace(8.dp)
             SwitchRow(
-                title = "Impulse / emotional spend",
+                title = stringResource(Res.string.impulse_switch),
                 checked = state.isImpulse,
                 onCheckedChange = { onIntent(QuickEntryIntent.SetImpulse(it)) },
                 accent = OneUi.Impulse,
@@ -187,13 +179,13 @@ private fun Keypad(canSave: Boolean, accent: Color, onIntent: (QuickEntryIntent)
                     KeypadKey(
                         label = label,
                         description = when (label) {
-                            "⌫" -> "Backspace"
-                            "+" -> "Plus"
-                            "−" -> "Minus"
-                            "×" -> "Multiply"
-                            "." -> "Decimal point"
-                            "OK" -> "Save"
-                            else -> "Digit $label"
+                            "⌫" -> stringResource(Res.string.key_backspace)
+                            "+" -> stringResource(Res.string.key_plus)
+                            "−" -> stringResource(Res.string.key_minus)
+                            "×" -> stringResource(Res.string.key_multiply)
+                            "." -> stringResource(Res.string.key_decimal)
+                            "OK" -> stringResource(Res.string.action_save)
+                            else -> label
                         },
                         background = when {
                             isSave && canSave -> accent
