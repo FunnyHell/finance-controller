@@ -12,10 +12,12 @@ No account, no server, no analytics. [Русская версия](README.ru.md)
 - **Editable history**: tap any record in the ledger, on Home, in the calendar or in the audit to change or delete it.
 - **Custom categories** for expenses and income, with colours and types (living, fixed, debt, savings, income).
 - **Bills and income**: recurring payments with "paid" tracking; the real amount can differ from the planned one.
-- **30-day runway** with cash-gap warnings, a monthly calendar, a debt payoff planner (avalanche or snowball).
+- **30-day runway** with cash-gap warnings, a monthly calendar (phone and tablet), a debt payoff planner (avalanche or snowball).
 - **Money flow** (Sankey) and a monthly audit with Markdown export.
 - **Bank notifications** are parsed on the device to suggest records in one tap.
-- **Widgets** with light, dark or system background and adjustable opacity.
+- **Several accounts**: cards, cash, savings; notifications land on the right card by its last digits or banking app.
+- **Widgets** with their own light, dark or system background and opacity (long press a widget › Settings).
+- **Notes** over the money flow and the audit, with a finger or the S Pen (hold the pen button to erase).
 - English and Russian; any currency symbol.
 
 ## Install

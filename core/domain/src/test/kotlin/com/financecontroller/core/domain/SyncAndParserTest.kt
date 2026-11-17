@@ -2,6 +2,8 @@ package com.financecontroller.core.domain
 
 import com.financecontroller.core.domain.model.Account
 import com.financecontroller.core.domain.model.AccountType
+import com.financecontroller.core.domain.model.AppSettings
+import com.financecontroller.core.domain.parser.AccountMatcher
 import com.financecontroller.core.domain.model.Bucket
 import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Transaction
@@ -104,6 +106,29 @@ class SyncAndParserTest {
         val incoming = parser.parse("Альфа-Банк", "Вам перевели 1 000 ₽ от Анны")
         assertNotNull(incoming)
         assertTrue(incoming!!.isIncome)
+    }
+
+    @Test
+    fun readsCardEnding() {
+        assertEquals("1234", parser.parse("Покупка, карта *1234", "450 ₽, Магазин")!!.cardDigits)
+        assertEquals("5678", parser.parse(null, "MIR-5678 12:34 Покупка 450р Пятёрочка")!!.cardDigits)
+        assertEquals(null, parser.parse(null, "Покупка 1 234,56 ₽, MAGNIT. Баланс 12 300 ₽")!!.cardDigits)
+    }
+
+    @Test
+    fun picksAccountByCardThenAppThenDefault() {
+        val salary = Account("a1", "Зарплатная", AccountType.CARD, 0, cardDigits = "1234, 9999", bankPackage = "ru.sberbankmobile")
+        val tbank = Account("a2", "Т-Банк", AccountType.CARD, 0, bankPackage = "com.idamob.tinkoff.android")
+        val cash = Account("a3", "Наличные", AccountType.CASH, 0)
+        val accounts = listOf(salary, tbank, cash)
+        val settings = AppSettings(defaultAccountId = "a3", defaultIncomeAccountId = "a1")
+        val purchase = parser.parse("Покупка, карта *9999", "450 ₽, Магазин")!!
+        assertEquals("a1", AccountMatcher.match(accounts, purchase, "com.idamob.tinkoff.android", settings)!!.id)
+        val noCard = parser.parse(null, "Покупка 450 ₽, Магазин")!!
+        assertEquals("a2", AccountMatcher.match(accounts, noCard, "com.idamob.tinkoff.android", settings)!!.id)
+        assertEquals("a3", AccountMatcher.match(accounts, noCard, "com.unknown.bank", settings)!!.id)
+        val income = parser.parse(null, "Зачисление 5 000 ₽ от Ивана")!!
+        assertEquals("a1", AccountMatcher.match(accounts, income, "com.unknown.bank", settings)!!.id)
     }
 
     @Test

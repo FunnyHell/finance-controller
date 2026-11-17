@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.res.stringResource
 import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.repository.CategoryRepository
+import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.feature.transactions.title
 import com.financecontroller.core.designsystem.R as Res
 import com.financecontroller.feature.transactions.FormField
@@ -95,12 +96,10 @@ data class MoreState(
 )
 
 sealed interface MoreIntent {
-    data class SaveAccount(val account: Account, val desiredBalanceMinor: Long) : MoreIntent
+    data class SaveAccount(val edit: AccountEdit) : MoreIntent
+    data class DeleteAccount(val id: String) : MoreIntent
     data class SaveSafetyBuffer(val safetyBufferMinor: Long) : MoreIntent
     data class SetCurrency(val symbol: String) : MoreIntent
-    data class SetDefaultAccount(val id: String) : MoreIntent
-    data class SetWidgetTheme(val theme: WidgetTheme) : MoreIntent
-    data class SetWidgetOpacity(val percent: Int) : MoreIntent
     data class SaveCategory(val category: Category) : MoreIntent
     data class DeleteCategory(val id: String) : MoreIntent
     data object SyncNow : MoreIntent
@@ -117,6 +116,7 @@ sealed interface MoreEffect {
 class MoreViewModel @Inject constructor(
     private val accounts: AccountRepository,
     private val categories: CategoryRepository,
+    private val transactions: TransactionRepository,
     private val settings: SettingsRepository,
     private val sync: SyncController,
 ) : MviViewModel<MoreState, MoreIntent, MoreEffect>(MoreState()) {
@@ -134,9 +134,38 @@ class MoreViewModel @Inject constructor(
     override fun onIntent(intent: MoreIntent) {
         when (intent) {
             is MoreIntent.SaveAccount -> viewModelScope.launch {
+                val edit = intent.edit
                 // The balance is derived from transactions, so a correction moves the opening balance.
-                val correction = intent.desiredBalanceMinor - intent.account.balanceMinor
-                accounts.upsert(intent.account.copy(openingBalanceMinor = intent.account.openingBalanceMinor + correction))
+                val correction = edit.desiredBalanceMinor - edit.account.balanceMinor
+                accounts.upsert(edit.account.copy(openingBalanceMinor = edit.account.openingBalanceMinor + correction))
+                val id = edit.account.id
+                settings.update { current ->
+                    current.copy(
+                        defaultAccountId = when {
+                            edit.defaultForExpenses -> id
+                            current.defaultAccountId == id -> null
+                            else -> current.defaultAccountId
+                        },
+                        defaultIncomeAccountId = when {
+                            edit.defaultForIncome -> id
+                            current.defaultIncomeAccountId == id -> null
+                            else -> current.defaultIncomeAccountId
+                        },
+                    )
+                }
+            }
+            is MoreIntent.DeleteAccount -> viewModelScope.launch {
+                if (transactions.hasForAccount(intent.id)) {
+                    emit(MoreEffect.MessageRes(Res.string.account_has_records))
+                } else {
+                    accounts.delete(intent.id)
+                    settings.update { current ->
+                        current.copy(
+                            defaultAccountId = current.defaultAccountId.takeIf { it != intent.id },
+                            defaultIncomeAccountId = current.defaultIncomeAccountId.takeIf { it != intent.id },
+                        )
+                    }
+                }
             }
             is MoreIntent.SaveSafetyBuffer -> viewModelScope.launch {
                 settings.update { it.copy(safetyBufferMinor = intent.safetyBufferMinor.coerceAtLeast(0)) }
@@ -145,9 +174,6 @@ class MoreViewModel @Inject constructor(
                 val symbol = intent.symbol.trim().take(MAX_SYMBOL_LENGTH)
                 if (symbol.isNotEmpty()) settings.update { it.copy(currencySymbol = symbol) }
             }
-            is MoreIntent.SetDefaultAccount -> viewModelScope.launch { settings.update { it.copy(defaultAccountId = intent.id) } }
-            is MoreIntent.SetWidgetTheme -> viewModelScope.launch { settings.update { it.copy(widgetTheme = intent.theme) } }
-            is MoreIntent.SetWidgetOpacity -> viewModelScope.launch { settings.update { it.copy(widgetOpacityPercent = intent.percent.coerceIn(20, 100)) } }
             is MoreIntent.SaveCategory -> viewModelScope.launch {
                 val existing = current.categories
                 val category = intent.category.let { category ->
@@ -180,7 +206,6 @@ class MoreViewModel @Inject constructor(
 fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var editingAccount by remember { mutableStateOf<Account?>(null) }
     var editingBuffer by remember { mutableStateOf(false) }
     var pickingCurrency by remember { mutableStateOf(false) }
     var qrPayload by remember { mutableStateOf<String?>(null) }
@@ -203,7 +228,6 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    var opacity by remember(state.settings.widgetOpacityPercent) { mutableStateOf(state.settings.widgetOpacityPercent.toFloat()) }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -221,26 +245,12 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
     ) {
         Text(stringResource(Res.string.nav_more), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
 
-        OneUiCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-            SectionTitle(stringResource(Res.string.accounts))
-            val defaultSuffix = stringResource(Res.string.default_suffix)
-            state.accounts.forEach { account ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { editingAccount = account }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(account.name, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            account.type.title() + if (account.id == state.settings.defaultAccountId) defaultSuffix else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OneUi.OnSurfaceDim,
-                        )
-                    }
-                    Text(Money.format(account.balanceMinor, state.settings.currencySymbol), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
+        AccountsCard(
+            accounts = state.accounts,
+            settings = state.settings,
+            onSave = { viewModel.onIntent(MoreIntent.SaveAccount(it)) },
+            onDelete = { viewModel.onIntent(MoreIntent.DeleteAccount(it)) },
+        )
 
         CategoriesCard(
             categories = state.categories,
@@ -295,26 +305,6 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
         )
 
         OneUiCard(Modifier.fillMaxWidth()) {
-            SectionTitle(stringResource(Res.string.widgets))
-            Text(stringResource(Res.string.widget_background), style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WidgetTheme.entries.forEach { theme ->
-                    SelectableChip(theme.title(), theme == state.settings.widgetTheme, { viewModel.onIntent(MoreIntent.SetWidgetTheme(theme)) })
-                }
-            }
-            VSpace(8.dp)
-            Text(stringResource(Res.string.widget_opacity, opacity.toInt()), style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
-            Slider(
-                value = opacity,
-                onValueChange = { opacity = (it / 5f).toInt() * 5f },
-                onValueChangeFinished = { viewModel.onIntent(MoreIntent.SetWidgetOpacity(opacity.toInt())) },
-                valueRange = 20f..100f,
-                colors = SliderDefaults.colors(thumbColor = OneUi.Accent, activeTrackColor = OneUi.Accent),
-            )
-            Text(stringResource(Res.string.widget_applies_all), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
-        }
-
-        OneUiCard(Modifier.fillMaxWidth()) {
             SectionTitle(stringResource(Res.string.automation))
             StatusPill(
                 stringResource(if (listenerEnabled) Res.string.notification_access_on else Res.string.notification_access_off),
@@ -356,34 +346,6 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
 
         AboutCard()
         VSpace(12.dp)
-    }
-
-    editingAccount?.let { account ->
-        val nameLabel = stringResource(Res.string.field_name)
-        val balanceLabel = stringResource(Res.string.current_balance)
-        val name = remember(account) { FormField(nameLabel, account.name) }
-        val balance = remember(account) { moneyField(balanceLabel, account.balanceMinor) }
-        FormDialog(
-            title = stringResource(Res.string.field_account),
-            fields = listOf(name, balance),
-            onDismiss = { editingAccount = null },
-            confirmEnabled = name.text.isNotEmpty() && balance.value.isBlank().not() && balance.signedMoney != null,
-            onConfirm = {
-                viewModel.onIntent(MoreIntent.SaveAccount(account.copy(name = name.text), balance.signedMoney ?: account.balanceMinor))
-                editingAccount = null
-            },
-        ) {
-            if (account.id != state.settings.defaultAccountId) {
-                PillButton(
-                    stringResource(Res.string.use_as_default),
-                    {
-                        viewModel.onIntent(MoreIntent.SetDefaultAccount(account.id))
-                        editingAccount = null
-                    },
-                    filled = false,
-                )
-            }
-        }
     }
 
     if (editingBuffer) {

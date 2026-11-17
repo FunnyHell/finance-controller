@@ -66,6 +66,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE is_deleted = 0 ORDER BY timestamp DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<TransactionEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE accountId = :accountId AND is_deleted = 0)")
+    suspend fun hasForAccount(accountId: String): Boolean
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun find(id: String): TransactionEntity?
 

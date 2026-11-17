@@ -39,6 +39,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.financecontroller.core.designsystem.AnnotationLayer
+import com.financecontroller.core.designsystem.AnnotationTool
+import com.financecontroller.core.designsystem.AnnotationToolbar
 import com.financecontroller.core.designsystem.EmptyHint
 import com.financecontroller.core.designsystem.MviViewModel
 import com.financecontroller.core.designsystem.OneUi
@@ -172,6 +174,7 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
     val context = LocalContext.current
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var editingId by remember { mutableStateOf<String?>(null) }
+    var tool by remember { mutableStateOf(AnnotationTool.PEN) }
     editingId?.let { id -> TransactionEditorDialog(id, onDismiss = { editingId = null }) }
 
     val saveDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
@@ -248,21 +251,21 @@ fun AuditPane(modifier: Modifier = Modifier, viewModel: AuditViewModel = hiltVie
                 strokes = state.strokes,
                 enabled = state.annotating,
                 onStrokesChange = { viewModel.onIntent(AuditIntent.StrokesChanged(it)) },
+                tool = tool,
                 modifier = Modifier.matchParentSize(),
             )
         }
         VSpace(8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SelectableChip(
-                text = stringResource(if (state.annotating) Res.string.annotating else Res.string.annotate),
-                selected = state.annotating,
-                onClick = { viewModel.onIntent(AuditIntent.SetAnnotating(!state.annotating)) },
-                selectedColor = OneUi.Warning,
+            AnnotationToolbar(
+                annotating = state.annotating,
+                onAnnotatingChange = { viewModel.onIntent(AuditIntent.SetAnnotating(it)) },
+                tool = tool,
+                onToolChange = { tool = it },
+                strokes = state.strokes,
+                onStrokesChange = { viewModel.onIntent(AuditIntent.StrokesChanged(it)) },
+                modifier = Modifier.weight(1f),
             )
-            if (state.strokes.isNotEmpty()) {
-                SelectableChip(stringResource(Res.string.clear_notes), false, { viewModel.onIntent(AuditIntent.ClearStrokes) })
-            }
-            Box(Modifier.weight(1f))
             PillButton(stringResource(Res.string.export_markdown), { viewModel.onIntent(AuditIntent.Export) }, filled = false, minHeight = 40.dp)
         }
         VSpace(8.dp)

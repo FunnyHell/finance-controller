@@ -53,12 +53,13 @@ fun QuickEntryContent(
     modifier: Modifier = Modifier,
     presetAmountMinor: Long? = null,
     presetMerchant: String? = null,
+    presetAccountId: String? = null,
     viewModel: QuickEntryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(initialType, source, presetAmountMinor, presetMerchant) {
-        viewModel.onIntent(QuickEntryIntent.Start(initialType, source, presetAmountMinor, presetMerchant))
+    LaunchedEffect(initialType, source, presetAmountMinor, presetMerchant, presetAccountId) {
+        viewModel.onIntent(QuickEntryIntent.Start(initialType, source, presetAmountMinor, presetMerchant, presetAccountId))
     }
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -89,13 +90,18 @@ private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent
         AmountDisplay(state, accent)
         VSpace(10.dp)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        // With up to three accounts the chips share the width; more accounts scroll sideways.
+        val fewAccounts = state.accounts.size <= 3
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().then(if (fewAccounts) Modifier else Modifier.horizontalScroll(rememberScrollState())),
+        ) {
             state.accounts.forEach { account ->
                 SelectableChip(
                     text = account.name,
                     selected = account.id == state.selectedAccountId,
                     onClick = { onIntent(QuickEntryIntent.SelectAccount(account.id)) },
-                    modifier = Modifier.weight(1f),
+                    modifier = if (fewAccounts) Modifier.weight(1f) else Modifier,
                 )
             }
         }

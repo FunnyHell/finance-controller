@@ -30,7 +30,7 @@ import com.financecontroller.core.database.entity.TransactionEntity
         DebtEntity::class,
         AnnotationEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -106,6 +106,14 @@ internal class SeedData(private val context: Context) : RoomDatabase.Callback() 
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS students")
                 insertCategories(db, context, INCOME_CATEGORIES)
+            }
+        }
+
+        /** Version 4 links accounts to card endings and banking apps. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN cardDigits TEXT")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN bankPackage TEXT")
             }
         }
 

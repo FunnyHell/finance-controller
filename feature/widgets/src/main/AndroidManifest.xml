@@ -3,6 +3,31 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Lets the account settings list the banking apps that are installed. -->
+    <queries>
+        <package android:name="ru.sberbankmobile" />
+        <package android:name="com.idamob.tinkoff.android" />
+        <package android:name="ru.tinkoff.investing" />
+        <package android:name="ru.alfabank.mobile.android" />
+        <package android:name="ru.vtb24.mobilebanking.android" />
+        <package android:name="ru.raiffeisennews" />
+        <package android:name="com.yandex.bank" />
+        <package android:name="ru.yoo.money" />
+        <package android:name="ru.gazprombank.android.mobilebank.app" />
+        <package android:name="ru.rosbank.android" />
+        <package android:name="ru.sovcomcard.halva.v1" />
+        <package android:name="ru.ozon.app.android" />
+        <package android:name="com.openbank" />
+        <package android:name="ru.mts.money" />
+        <package android:name="com.samsung.android.spay" />
+        <package android:name="com.google.android.apps.walletnfcrel" />
+        <package android:name="com.revolut.revolut" />
+        <package android:name="com.wise.android" />
+        <package android:name="com.paypal.android.p2pmobile" />
+        <package android:name="com.samsung.android.messaging" />
+        <package android:name="com.google.android.apps.messaging" />
+    </queries>
+
     <application>
         <activity
             android:name=".QuickEntryActivity"
@@ -11,6 +36,17 @@
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/Theme.FinanceController.Floating" />
+
+        <activity
+            android:name=".WidgetConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FinanceController.Floating">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <receiver
             android:name=".SafeToSpendWidgetReceiver"

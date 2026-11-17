@@ -29,6 +29,10 @@ data class QuickEntryState(
     val isImpulse: Boolean = false,
     val note: String = "",
     val merchant: String = "",
+    /** Set once the user taps an account; until then the default for the entry type is used. */
+    val accountChosen: Boolean = false,
+    val defaultAccountId: String? = null,
+    val defaultIncomeAccountId: String? = null,
     val currency: String = "₽",
     val remainingTodayMinor: Long = 0,
     val saving: Boolean = false,
@@ -36,6 +40,15 @@ data class QuickEntryState(
     /** Null while the expression is empty or incomplete. */
     val amountMinor: Long? get() = ExpressionEvaluator.evaluateToMinor(expression)?.takeIf { it > 0 }
     val canSave: Boolean get() = amountMinor != null && selectedAccountId != null && !saving
+
+    /** Default account for an entry of [entryType]: the income account for income, else the general one. */
+    fun defaultFor(entryType: TransactionType): String? {
+        val ids = accounts.map { it.id }.toSet()
+        return (if (entryType == TransactionType.INCOME) defaultIncomeAccountId?.takeIf { it in ids } else null)
+            ?: defaultAccountId?.takeIf { it in ids }
+            ?: accounts.firstOrNull { it.isLiquid }?.id
+            ?: accounts.firstOrNull()?.id
+    }
 
     /** Categories that fit the current type: income categories for income, everything else for expenses. */
     val visibleCategories: List<Category>
@@ -48,6 +61,7 @@ sealed interface QuickEntryIntent {
         val source: TransactionSource,
         val presetAmountMinor: Long? = null,
         val presetMerchant: String? = null,
+        val presetAccountId: String? = null,
     ) : QuickEntryIntent
     data class Key(val symbol: Char) : QuickEntryIntent
     data object Backspace : QuickEntryIntent
@@ -81,10 +95,12 @@ class QuickEntryViewModel @Inject constructor(
                             accounts = accountList,
                             categories = categoryList,
                             currency = appSettings.currencySymbol,
-                            selectedAccountId = selectedAccountId?.takeIf { id -> accountList.any { it.id == id } }
-                                ?: appSettings.defaultAccountId?.takeIf { id -> accountList.any { it.id == id } }
-                                ?: accountList.firstOrNull()?.id,
-                        )
+                            defaultAccountId = appSettings.defaultAccountId,
+                            defaultIncomeAccountId = appSettings.defaultIncomeAccountId,
+                        ).let { next ->
+                            val keep = next.selectedAccountId?.takeIf { id -> next.accountChosen && accountList.any { it.id == id } }
+                            next.copy(selectedAccountId = keep ?: next.defaultFor(next.type))
+                        }
                     }
                 }
         }
@@ -104,7 +120,10 @@ class QuickEntryViewModel @Inject constructor(
                     isImpulse = false,
                     selectedCategoryId = null,
                     saving = false,
-                )
+                    accountChosen = intent.presetAccountId != null,
+                ).let { next ->
+                    next.copy(selectedAccountId = intent.presetAccountId?.takeIf { id -> next.accounts.any { it.id == id } } ?: next.defaultFor(intent.type))
+                }
             }
             is QuickEntryIntent.Key -> setState { copy(expression = appendKey(expression, intent.symbol)) }
             QuickEntryIntent.Backspace -> setState { copy(expression = expression.dropLast(1)) }
@@ -114,9 +133,10 @@ class QuickEntryViewModel @Inject constructor(
                     type = intent.type,
                     isImpulse = isImpulse && intent.type == TransactionType.EXPENSE,
                     selectedCategoryId = selectedCategoryId.takeIf { intent.type == type },
+                    selectedAccountId = if (accountChosen) selectedAccountId else defaultFor(intent.type),
                 )
             }
-            is QuickEntryIntent.SelectAccount -> setState { copy(selectedAccountId = intent.id) }
+            is QuickEntryIntent.SelectAccount -> setState { copy(selectedAccountId = intent.id, accountChosen = true) }
             is QuickEntryIntent.SelectCategory -> setState {
                 copy(selectedCategoryId = if (selectedCategoryId == intent.id) null else intent.id)
             }

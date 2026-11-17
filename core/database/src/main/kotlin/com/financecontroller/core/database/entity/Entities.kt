@@ -25,6 +25,8 @@ data class AccountEntity(
     val openingBalanceMinor: Long,
     override val hlc: String,
     @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
+    val cardDigits: String? = null,
+    val bankPackage: String? = null,
 ) : SyncedEntity
 
 @Serializable

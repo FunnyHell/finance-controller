@@ -22,9 +22,12 @@ class ResolveDefaultAccountUseCase @Inject constructor(
     private val accounts: AccountRepository,
     private val settings: SettingsRepository,
 ) {
-    suspend operator fun invoke(preferredId: String? = null): Account? {
+    suspend operator fun invoke(preferredId: String? = null, type: TransactionType = TransactionType.EXPENSE): Account? {
         val all = accounts.observeAll().first()
-        val configured = settings.settings.first().defaultAccountId
+        val appSettings = settings.settings.first()
+        val configured = (if (type == TransactionType.INCOME) appSettings.defaultIncomeAccountId else null)
+            ?.takeIf { id -> all.any { it.id == id } }
+            ?: appSettings.defaultAccountId
         return all.firstOrNull { it.id == preferredId }
             ?: all.firstOrNull { it.id == configured }
             ?: all.firstOrNull { it.isLiquid }
@@ -51,7 +54,7 @@ class AddTransactionUseCase @Inject constructor(
         timestamp: Long? = null,
     ): Transaction? {
         if (amountMinor <= 0) return null
-        val account = resolveAccount(accountId) ?: return null
+        val account = resolveAccount(accountId, type) ?: return null
         val transaction = Transaction(
             id = UUID.randomUUID().toString(),
             type = type,

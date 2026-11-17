@@ -83,6 +83,8 @@ class TransactionRepositoryImpl @Inject constructor(
 
     override suspend fun get(id: String): Transaction? = dao.find(id)?.takeIf { !it.isDeleted }?.toDomain()
 
+    override suspend fun hasForAccount(accountId: String): Boolean = dao.hasForAccount(accountId)
+
     override suspend fun upsert(transaction: Transaction) {
         dao.upsert(transaction.toEntity(hlc.next()))
         bus.notifyChanged()

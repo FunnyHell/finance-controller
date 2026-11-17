@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Several accounts and income sources: add, rename and delete accounts; link each one to card endings and a banking app.
+- A recognised bank notification is booked on the account with the matching card digits, else the one linked to that
+  banking app, else the default account; the prompt shows which account it chose.
+- Separate default accounts for expenses and income; quick entry picks the right one and can be switched with one tap.
+- Calendar tab on phones.
+- Widget settings moved to the widget itself (long press › Settings on Android 12+); each widget has its own background and opacity.
+- Notes on charts and reports: pen, eraser, undo and clear; works with a finger, and the S Pen erases while its button is held.
+
 ## 1.0.0
 
 - Edit or delete any past record: tap it in the ledger, on Home, in the calendar or in the audit.

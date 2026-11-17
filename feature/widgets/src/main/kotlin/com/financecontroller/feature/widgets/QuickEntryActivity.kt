@@ -46,6 +46,7 @@ class QuickEntryActivity : ComponentActivity() {
         val presetAmount = intent.getLongExtra(EXTRA_AMOUNT, 0L).takeIf { it > 0 }
         val presetMerchant = intent.getStringExtra(EXTRA_MERCHANT)
         val promptId = intent.getIntExtra(EXTRA_PROMPT_ID, 0)
+        val presetAccount = intent.getStringExtra(EXTRA_ACCOUNT)
 
         setContent {
             FinanceTheme {
@@ -70,6 +71,7 @@ class QuickEntryActivity : ComponentActivity() {
                             source = source,
                             presetAmountMinor = presetAmount,
                             presetMerchant = presetMerchant,
+                            presetAccountId = presetAccount,
                             onSaved = {
                                 if (promptId != 0) BankPrompt.dismiss(this@QuickEntryActivity, promptId)
                                 finish()
@@ -87,6 +89,7 @@ class QuickEntryActivity : ComponentActivity() {
         private const val EXTRA_AMOUNT = "amount_minor"
         private const val EXTRA_MERCHANT = "merchant"
         private const val EXTRA_PROMPT_ID = "prompt_id"
+        private const val EXTRA_ACCOUNT = "account_id"
 
         fun intent(
             context: Context,
@@ -95,6 +98,7 @@ class QuickEntryActivity : ComponentActivity() {
             amountMinor: Long? = null,
             merchant: String? = null,
             promptId: Int = 0,
+            accountId: String? = null,
         ): Intent = Intent(context, QuickEntryActivity::class.java)
             .setAction("com.financecontroller.QUICK_ENTRY.${type.name}.$promptId")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -103,5 +107,6 @@ class QuickEntryActivity : ComponentActivity() {
             .putExtra(EXTRA_AMOUNT, amountMinor ?: 0L)
             .putExtra(EXTRA_MERCHANT, merchant)
             .putExtra(EXTRA_PROMPT_ID, promptId)
+            .putExtra(EXTRA_ACCOUNT, accountId)
     }
 }

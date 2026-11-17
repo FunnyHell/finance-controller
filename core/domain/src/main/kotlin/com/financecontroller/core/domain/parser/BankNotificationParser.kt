@@ -10,6 +10,8 @@ data class ParsedBankNotification(
     val balanceMinor: Long?,
     val isIncome: Boolean,
     val template: String,
+    /** Last four digits of the card the notification mentions, when it names one. */
+    val cardDigits: String? = null,
 )
 
 /**
@@ -71,6 +73,11 @@ class BankNotificationParser @Inject constructor() {
         ),
     )
 
+    /** "*1234", "••1234", "..1234", "MIR-1234", "VISA1234", "карта 1234", "card ending 1234". */
+    private val cardPattern: Pattern = compile(
+        "(?:\\*|•+|·+|\\.\\.|MIR-?|VISA|ECMC|MC|Maestro|карт[аеуыо]?\\s*(?:№\\s*)?|card(?:\\s+ending(?:\\s+in)?)?\\s*)\\s?(?<card>\\d{4})(?!\\d)",
+    )
+
     private val balancePattern: Pattern = compile("(?:$BALANCE_WORD)[^\\d\\n]{0,16}(?<balance>$AMOUNT)")
 
     fun parse(title: String?, text: String?): ParsedBankNotification? {
@@ -87,7 +94,8 @@ class BankNotificationParser @Inject constructor() {
             val merchant = matcher.group("merchant")?.trim()?.trim(',', ';', ':', '-')?.trim()?.takeIf { it.length >= 2 }
             val balanceMatcher = balancePattern.matcher(body)
             val balance = if (balanceMatcher.find()) parseAmount(balanceMatcher.group("balance")) else null
-            return ParsedBankNotification(amount, merchant, balance, template.isIncome, template.name)
+            val card = cardPattern.matcher(body).let { if (it.find()) it.group("card") else null }
+            return ParsedBankNotification(amount, merchant, balance, template.isIncome, template.name, card)
         }
         return null
     }

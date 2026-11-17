@@ -26,6 +26,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
@@ -99,8 +100,10 @@ private class Palette(settings: AppSettings) {
 private val LocalPalette = staticCompositionLocalOf { Palette(AppSettings()) }
 
 @Composable
-private fun Themed(settings: AppSettings, content: @Composable () -> Unit) {
-    val palette = remember(settings.widgetTheme, settings.widgetOpacityPercent) { Palette(settings) }
+private fun Themed(settings: AppSettings, appWidgetId: Int, content: @Composable () -> Unit) {
+    // Read on every composition: saving the widget settings triggers an update that recomposes.
+    val style = WidgetStyleStore.read(LocalContext.current, appWidgetId, settings)
+    val palette = remember(style) { Palette(settings.copy(widgetTheme = style.theme, widgetOpacityPercent = style.opacityPercent)) }
     CompositionLocalProvider(LocalPalette provides palette) { content() }
 }
 
@@ -155,12 +158,13 @@ class SafeToSpendWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val observe = widgetEntryPoint(context).observeSnapshot()
         val initial = withContext(Dispatchers.IO) { observe.current() }
         provideContent {
             val flow = remember { observe() }
             val snapshot by flow.collectAsState(initial)
-            Themed(snapshot.settings) { SafeToSpendContent(snapshot) }
+            Themed(snapshot.settings, appWidgetId) { SafeToSpendContent(snapshot) }
         }
     }
 }
@@ -215,7 +219,7 @@ private fun SafeToSpendContent(snapshot: FinanceSnapshot) {
     }
 }
 
-class SafeToSpendWidgetReceiver : GlanceAppWidgetReceiver() {
+class SafeToSpendWidgetReceiver : StyledWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SafeToSpendWidget()
 }
 
@@ -227,12 +231,13 @@ class AgendaWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val observe = widgetEntryPoint(context).observeSnapshot()
         val initial = withContext(Dispatchers.IO) { observe.current() }
         provideContent {
             val flow = remember { observe() }
             val snapshot by flow.collectAsState(initial)
-            Themed(snapshot.settings) { AgendaContent(snapshot) }
+            Themed(snapshot.settings, appWidgetId) { AgendaContent(snapshot) }
         }
     }
 }
@@ -299,7 +304,7 @@ class MarkPaidAction : ActionCallback {
     }
 }
 
-class AgendaWidgetReceiver : GlanceAppWidgetReceiver() {
+class AgendaWidgetReceiver : StyledWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AgendaWidget()
 }
 
@@ -311,12 +316,13 @@ class RunwayWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val observe = widgetEntryPoint(context).observeSnapshot()
         val initial = withContext(Dispatchers.IO) { observe.current() }
         provideContent {
             val flow = remember { observe() }
             val snapshot by flow.collectAsState(initial)
-            Themed(snapshot.settings) { RunwayContent(snapshot) }
+            Themed(snapshot.settings, appWidgetId) { RunwayContent(snapshot) }
         }
     }
 }
@@ -370,7 +376,7 @@ private fun RunwayContent(snapshot: FinanceSnapshot) {
 
 private const val RUNWAY_DAYS = 14
 
-class RunwayWidgetReceiver : GlanceAppWidgetReceiver() {
+class RunwayWidgetReceiver : StyledWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = RunwayWidget()
 }
 
@@ -391,6 +397,7 @@ class AllocationWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val entry = widgetEntryPoint(context)
         val month = YearMonth.from(entry.time().today())
         val initial = withContext(Dispatchers.IO) {
@@ -402,7 +409,7 @@ class AllocationWidget : GlanceAppWidget() {
             val summary by flow.collectAsState(null)
             val settings by settingsFlow.collectAsState(initial.settings)
             val data = summary?.let { toData(it, settings) } ?: initial.copy(settings = settings)
-            Themed(settings) { AllocationContent(data) }
+            Themed(settings, appWidgetId) { AllocationContent(data) }
         }
     }
 
@@ -489,6 +496,14 @@ private fun colorInt(color: Color): Int {
     return (a shl 24) or (r shl 16) or (g shl 8) or b
 }
 
-class AllocationWidgetReceiver : GlanceAppWidgetReceiver() {
+class AllocationWidgetReceiver : StyledWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AllocationWidget()
+}
+
+/** Forgets the per-widget style when a widget is removed from the home screen. */
+abstract class StyledWidgetReceiver : GlanceAppWidgetReceiver() {
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        WidgetStyleStore.remove(context, appWidgetIds)
+    }
 }

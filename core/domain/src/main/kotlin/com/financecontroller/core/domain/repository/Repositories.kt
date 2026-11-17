@@ -25,6 +25,7 @@ interface TransactionRepository {
     fun observeBetween(fromMillis: Long, toMillisExclusive: Long): Flow<List<Transaction>>
     fun observeRecent(limit: Int): Flow<List<Transaction>>
     suspend fun get(id: String): Transaction?
+    suspend fun hasForAccount(accountId: String): Boolean
     suspend fun upsert(transaction: Transaction)
     suspend fun delete(id: String)
 }

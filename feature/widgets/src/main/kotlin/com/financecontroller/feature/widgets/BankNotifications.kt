@@ -14,6 +14,7 @@ import com.financecontroller.core.designsystem.Haptics
 import com.financecontroller.core.domain.model.Bucket
 import com.financecontroller.core.domain.model.TransactionSource
 import com.financecontroller.core.domain.model.TransactionType
+import com.financecontroller.core.domain.parser.AccountMatcher
 import com.financecontroller.core.domain.util.Money
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,9 @@ data class BankDraft(
     val firstLabel: String,
     val secondId: String,
     val secondLabel: String,
+    /** Account the record is booked on; empty means the default one. */
+    val accountId: String = "",
+    val accountName: String = "",
 ) {
     fun writeTo(intent: Intent): Intent = intent
         .putExtra("prompt_id", promptId)
@@ -46,6 +50,8 @@ data class BankDraft(
         .putExtra("first_label", firstLabel)
         .putExtra("second_id", secondId)
         .putExtra("second_label", secondLabel)
+        .putExtra("account_id", accountId)
+        .putExtra("account_name", accountName)
 
     companion object {
         fun from(intent: Intent): BankDraft? {
@@ -62,6 +68,8 @@ data class BankDraft(
                 firstLabel = intent.getStringExtra("first_label").orEmpty(),
                 secondId = intent.getStringExtra("second_id").orEmpty(),
                 secondLabel = intent.getStringExtra("second_label").orEmpty(),
+                accountId = intent.getStringExtra("account_id").orEmpty(),
+                accountName = intent.getStringExtra("account_name").orEmpty(),
             )
         }
     }
@@ -111,7 +119,9 @@ class BankNotificationListener : NotificationListenerService() {
         }
 
         scope.launch {
-            val currency = entry.settings().settings.first().currencySymbol
+            val appSettings = entry.settings().settings.first()
+            val currency = appSettings.currencySymbol
+            val account = AccountMatcher.match(entry.accounts().observeAll().first(), parsed, sbn.packageName, appSettings)
             val wanted = if (parsed.isIncome) Bucket.INCOME else Bucket.VARIABLE
             val shortcuts = entry.categories().observeAll().first()
                 .filter { it.bucket == wanted }
@@ -128,6 +138,8 @@ class BankNotificationListener : NotificationListenerService() {
                 firstLabel = shortcuts.getOrNull(0)?.second.orEmpty(),
                 secondId = shortcuts.getOrNull(1)?.first.orEmpty(),
                 secondLabel = shortcuts.getOrNull(1)?.second.orEmpty(),
+                accountId = account?.id.orEmpty(),
+                accountName = account?.name.orEmpty(),
             )
             BankPrompt.show(applicationContext, draft, currency)
         }
@@ -160,6 +172,14 @@ class BankNotificationListener : NotificationListenerService() {
                 ?.split('\u0001')?.filter { it.isNotEmpty() }.orEmpty()
 
         private val CURRENCY_HINT = Regex("₽|руб|RUB|USD|EUR|KZT|BYN|UAH|\\$|€|£|₸|₴", RegexOption.IGNORE_CASE)
+
+        /** Banking apps from [BANK_PACKAGES] installed on this device, with their names, for linking accounts. */
+        fun installedBankApps(context: Context): List<Pair<String, String>> {
+            val pm = context.packageManager
+            return BANK_PACKAGES.mapNotNull { pkg ->
+                runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()?.let { info -> pkg to pm.getApplicationLabel(info).toString() }
+            }.sortedBy { it.second.lowercase() }
+        }
 
         /** True once the user has granted notification access to this app in system settings. */
         fun isEnabled(context: Context): Boolean =
@@ -209,6 +229,7 @@ object BankPrompt {
         val sign = if (draft.isIncome) "+" else "−"
         val title = sign + Money.format(draft.amountMinor, currency) + if (draft.merchant.isNotBlank()) " · " + draft.merchant else ""
         val details = buildList {
+            if (draft.accountName.isNotBlank()) add(draft.accountName)
             add(context.getString(if (draft.isIncome) Res.string.prompt_tap_source else Res.string.prompt_tap_category))
             if (draft.impulse) add(context.getString(Res.string.prompt_marked_impulse))
             if (draft.balanceMinor >= 0) add(context.getString(Res.string.prompt_balance, Money.format(draft.balanceMinor, currency)))
@@ -224,6 +245,7 @@ object BankPrompt {
                 draft.amountMinor,
                 draft.merchant,
                 draft.promptId,
+                draft.accountId.ifEmpty { null },
             ),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -307,6 +329,7 @@ class BankPromptReceiver : BroadcastReceiver() {
                         entry.addTransaction()(
                             type = if (draft.isIncome) TransactionType.INCOME else TransactionType.EXPENSE,
                             amountMinor = draft.amountMinor,
+                            accountId = draft.accountId.ifEmpty { null },
                             categoryId = category?.id,
                             isImpulse = draft.impulse,
                             merchant = draft.merchant,

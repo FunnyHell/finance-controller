@@ -21,8 +21,16 @@ data class Account(
     val type: AccountType,
     val openingBalanceMinor: Long,
     val balanceMinor: Long = openingBalanceMinor,
+    /** Last four digits of the cards booked on this account, e.g. "1234, 5678"; matched in bank notifications. */
+    val cardDigits: String? = null,
+    /** Banking app whose notifications go to this account when no card digits match. */
+    val bankPackage: String? = null,
 ) {
     val isLiquid: Boolean get() = type != AccountType.SAVINGS
+
+    /** Four-digit card endings listed in [cardDigits]. */
+    val cardEndings: Set<String>
+        get() = cardDigits.orEmpty().split(',', ' ', ';').map { it.trim() }.filter { it.length == 4 && it.all(Char::isDigit) }.toSet()
 }
 
 data class Category(
@@ -88,7 +96,10 @@ enum class WidgetTheme(val label: String) { DARK("Dark"), LIGHT("Light"), SYSTEM
 data class AppSettings(
     val safetyBufferMinor: Long = 0,
     val currencySymbol: String = "₽",
+    /** Account used for expenses when none is chosen. */
     val defaultAccountId: String? = null,
+    /** Account used for income when none is chosen; falls back to [defaultAccountId]. */
+    val defaultIncomeAccountId: String? = null,
     val widgetTheme: WidgetTheme = WidgetTheme.DARK,
     /** Widget background opacity in percent, 20..100. */
     val widgetOpacityPercent: Int = 100,

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
@@ -73,10 +74,14 @@ import com.financecontroller.feature.transactions.QuickEntryContent
 
 private enum class Destination(val label: Int, val icon: ImageVector) {
     HOME(Res.string.nav_home, Icons.Filled.Home),
+    CALENDAR(Res.string.nav_calendar, Icons.Filled.DateRange),
     FLOW(Res.string.nav_flow, Icons.Filled.Share),
-    PLAN(Res.string.nav_plan, Icons.Filled.DateRange),
+    PLAN(Res.string.nav_plan, Icons.AutoMirrored.Filled.List),
     MORE(Res.string.nav_more, Icons.Filled.Settings),
 }
+
+/** On expanded windows these share one screen: the calendar master pane with the detail tabs. */
+private val MASTER_DETAIL = setOf(Destination.HOME, Destination.CALENDAR, Destination.FLOW)
 
 private enum class DetailTab(val label: Int) {
     FLOW(Res.string.money_flow), DEBT(Res.string.debt_planner), COMMITMENTS(Res.string.bills_and_income), AUDIT(Res.string.tab_audit)
@@ -112,11 +117,11 @@ fun AppShell(widthClass: WindowWidthSizeClass, ledgerFilter: LedgerFilter?, onCl
                 Row(Modifier.fillMaxSize().systemBarsPadding()) {
                     Rail(
                         destinations = if (expanded) listOf(Destination.HOME, Destination.PLAN, Destination.MORE) else Destination.entries,
-                        selected = if (expanded && destination == Destination.FLOW) Destination.HOME else destination,
+                        selected = if (expanded && destination in MASTER_DETAIL) Destination.HOME else destination,
                         onSelect = { destinationName = it.name },
                     )
                     Box(Modifier.fillMaxHeight().weight(1f)) {
-                        if (expanded && (destination == Destination.HOME || destination == Destination.FLOW)) {
+                        if (expanded && destination in MASTER_DETAIL) {
                             MasterDetail(openQuickEntry)
                         } else {
                             SinglePane(destination, openQuickEntry)
@@ -176,6 +181,7 @@ private fun BoxScope.QuickEntrySheet(typeName: String?, onDismiss: () -> Unit) {
 private fun SinglePane(destination: Destination, onQuickEntry: (TransactionType) -> Unit) {
     when (destination) {
         Destination.HOME -> HomeScreen(onQuickEntry = onQuickEntry)
+        Destination.CALENDAR -> CalendarPane(onQuickEntry = onQuickEntry, modifier = Modifier.statusBarsPadding())
         Destination.FLOW -> SankeyScreen(Modifier.statusBarsPadding())
         Destination.PLAN -> PlanScreen()
         Destination.MORE -> MoreScreen()

@@ -29,9 +29,12 @@ internal fun AccountWithBalance.toDomain() = Account(
     type = enumOr(account.type, AccountType.CARD),
     openingBalanceMinor = account.openingBalanceMinor,
     balanceMinor = balanceMinor,
+    cardDigits = account.cardDigits,
+    bankPackage = account.bankPackage,
 )
 
-internal fun Account.toEntity(hlc: String) = AccountEntity(id, name, type.name, openingBalanceMinor, hlc)
+internal fun Account.toEntity(hlc: String) =
+    AccountEntity(id, name, type.name, openingBalanceMinor, hlc, cardDigits = cardDigits?.trim()?.ifEmpty { null }, bankPackage = bankPackage)
 
 internal fun CategoryEntity.toDomain() = Category(id, name, enumOr(bucket, Bucket.VARIABLE), colorArgb, sortOrder)
 

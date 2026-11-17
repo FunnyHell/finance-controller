@@ -1,5 +1,10 @@
 package com.financecontroller.feature.sankey
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.financecontroller.core.designsystem.AnnotationTool
+import com.financecontroller.core.designsystem.AnnotationToolbar
 import com.financecontroller.feature.transactions.monthTitle
 import androidx.compose.ui.res.stringResource
 import com.financecontroller.core.designsystem.R as Res
@@ -33,6 +38,7 @@ import com.financecontroller.core.domain.util.Money
 @Composable
 fun SankeyScreen(modifier: Modifier = Modifier, viewModel: SankeyViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var tool by remember { mutableStateOf(AnnotationTool.PEN) }
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -68,25 +74,25 @@ fun SankeyScreen(modifier: Modifier = Modifier, viewModel: SankeyViewModel = hil
                     strokes = state.strokes,
                     enabled = state.annotating,
                     onStrokesChange = { viewModel.onIntent(SankeyIntent.StrokesChanged(it)) },
+                    tool = tool,
                 )
             }
         }
         VSpace(10.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SelectableChip(
-                text = stringResource(if (state.annotating) Res.string.annotating else Res.string.annotate),
-                selected = state.annotating,
-                onClick = { viewModel.onIntent(SankeyIntent.SetAnnotating(!state.annotating)) },
-                selectedColor = OneUi.Warning,
-            )
-            if (state.strokes.isNotEmpty()) {
-                SelectableChip(stringResource(Res.string.clear_notes), false, { viewModel.onIntent(SankeyIntent.ClearStrokes) })
-            }
+        AnnotationToolbar(
+            annotating = state.annotating,
+            onAnnotatingChange = { viewModel.onIntent(SankeyIntent.SetAnnotating(it)) },
+            tool = tool,
+            onToolChange = { tool = it },
+            strokes = state.strokes,
+            onStrokesChange = { viewModel.onIntent(SankeyIntent.StrokesChanged(it)) },
+        )
+        if (!state.annotating) {
             Text(
                 stringResource(Res.string.flow_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = OneUi.OnSurfaceDim,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
         VSpace(12.dp)
