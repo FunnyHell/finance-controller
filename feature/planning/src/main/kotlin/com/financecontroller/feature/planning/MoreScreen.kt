@@ -312,6 +312,8 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
             )
             VSpace(8.dp)
             Text(stringResource(Res.string.automation_hint), style = MaterialTheme.typography.bodyMedium, color = OneUi.OnSurfaceDim)
+            VSpace(6.dp)
+            Text(stringResource(Res.string.battery_hint), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
             if (unrecognised.isNotEmpty()) {
                 VSpace(8.dp)
                 Text(stringResource(Res.string.unrecognised_title), style = MaterialTheme.typography.labelMedium, color = OneUi.Warning)

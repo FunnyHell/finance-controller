@@ -26,6 +26,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Finds the other device on the LAN. Primary path is mDNS/DNS-SD through [NsdManager];
  * a UDP broadcast beacon on sockets bound to the Wi-Fi network covers routers that drop multicast.
+ *
+ * To save battery only passive parts run all the time: the registered mDNS service (answered by
+ * the system) and a blocking beacon listener. Active searching — the multicast lock, mDNS browsing
+ * and sending beacons — runs in short windows opened by [browse] and then switches itself off.
  */
 internal class PeerDiscovery(
     context: Context,
@@ -40,49 +44,81 @@ internal class PeerDiscovery(
     val peers: StateFlow<Map<String, PeerInfo>> = _peers.asStateFlow()
 
     private var jobs: List<Job> = emptyList()
+    private var browseJob: Job? = null
+    private var window = 0
+    private var scope: CoroutineScope? = null
+    private var port: Int = 0
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var beaconSocket: DatagramSocket? = null
     private var listenSocket: DatagramSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
 
+    /** Advertises this device and listens for beacons; call [browse] to look for the other device. */
     @Synchronized
     fun start(scope: CoroutineScope, port: Int) {
         stop()
+        this.scope = scope
+        this.port = port
+        registerNsd(port)
+        jobs = listOf(scope.launch { listenForBeacons() })
+    }
+
+    /**
+     * Searches actively for [durationMs], then stops searching. Calling it again while a window is
+     * open restarts the window, so repeated triggers never stack up.
+     */
+    @Synchronized
+    fun browse(durationMs: Long = BROWSE_WINDOW_MS) {
+        val owner = scope ?: return
+        browseJob?.cancel()
+        stopBrowsing()
         multicastLock = runCatching {
             wifi?.createMulticastLock("finance-sync")?.apply {
                 setReferenceCounted(false)
                 acquire()
             }
         }.getOrNull()
-
         val resolveQueue = Channel<NsdServiceInfo>(Channel.BUFFERED)
-        startNsd(port, resolveQueue)
-        jobs = listOf(
-            scope.launch { resolveLoop(resolveQueue) },
-            scope.launch { listenForBeacons() },
-            scope.launch { sendBeacons(port) },
-        )
+        startNsdDiscovery(resolveQueue)
+        val current = ++window
+        browseJob = owner.launch {
+            val resolver = launch { resolveLoop(resolveQueue) }
+            val beacons = launch { sendBeacons(port) }
+            delay(durationMs)
+            resolver.cancel()
+            beacons.cancel()
+            resolveQueue.close()
+            // A newer window may have started meanwhile; only the latest one switches searching off.
+            synchronized(this@PeerDiscovery) { if (window == current) stopBrowsing() }
+        }
+    }
+
+    private fun stopBrowsing() {
+        discoveryListener?.let { runCatching { nsd?.stopServiceDiscovery(it) } }
+        discoveryListener = null
+        runCatching { beaconSocket?.close() }
+        beaconSocket = null
+        runCatching { multicastLock?.release() }
+        multicastLock = null
     }
 
     @Synchronized
     fun stop() {
+        browseJob?.cancel()
+        browseJob = null
         jobs.forEach { it.cancel() }
         jobs = emptyList()
+        stopBrowsing()
         registrationListener?.let { runCatching { nsd?.unregisterService(it) } }
-        discoveryListener?.let { runCatching { nsd?.stopServiceDiscovery(it) } }
         registrationListener = null
-        discoveryListener = null
-        runCatching { beaconSocket?.close() }
         runCatching { listenSocket?.close() }
-        beaconSocket = null
         listenSocket = null
-        runCatching { multicastLock?.release() }
-        multicastLock = null
+        scope = null
         _peers.value = emptyMap()
     }
 
-    private fun startNsd(port: Int, resolveQueue: Channel<NsdServiceInfo>) {
+    private fun registerNsd(port: Int) {
         val manager = nsd ?: return
         val info = NsdServiceInfo().apply {
             serviceName = SyncPorts.SERVICE_PREFIX + nodeId
@@ -95,6 +131,12 @@ internal class PeerDiscovery(
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
         }
+        runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration) }
+            .onSuccess { registrationListener = registration }
+    }
+
+    private fun startNsdDiscovery(resolveQueue: Channel<NsdServiceInfo>) {
+        val manager = nsd ?: return
         val discovery = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) = Unit
             override fun onDiscoveryStopped(serviceType: String) = Unit
@@ -111,8 +153,6 @@ internal class PeerDiscovery(
                 _peers.update { it - peerId }
             }
         }
-        runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration) }
-            .onSuccess { registrationListener = registration }
         runCatching { manager.discoverServices(SyncPorts.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery) }
             .onSuccess { discoveryListener = discovery }
     }
@@ -211,6 +251,9 @@ internal class PeerDiscovery(
     private companion object {
         const val RESOLVE_TIMEOUT_MS = 5_000L
         const val RETRY_DELAY_MS = 3_000L
-        const val BEACON_INTERVAL_MS = 10_000L
+        const val BEACON_INTERVAL_MS = 3_000L
+
+        /** Long enough for mDNS and a few beacons to meet the other device, short enough to stay cheap. */
+        const val BROWSE_WINDOW_MS = 20_000L
     }
 }

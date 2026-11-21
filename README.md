@@ -72,7 +72,9 @@ Phone and tablet sync directly over the local Wi-Fi network. Nothing is sent to 
 
 1. On one device open **More → Show code**, on the other **More → Scan code**. This shares a 256-bit key once.
 2. While the app is open, devices find each other (`_finance_sync._tcp` over mDNS, UDP broadcast as a fallback)
-   and exchange row deltas. A background job repeats this every 30 minutes on unmetered networks.
+   and exchange row deltas. Searching runs in 20-second windows (on opening, after a change, on **Sync now**);
+   in between only the registered mDNS service and the TCP server stay up. Nothing syncs in the background,
+   so the app does not need unrestricted battery use.
 
 Rows carry a Hybrid Logical Clock timestamp; the newer write wins, deletions are kept as tombstones.
 All sync sockets are bound to the physical Wi-Fi network, so an active VPN does not capture the traffic.

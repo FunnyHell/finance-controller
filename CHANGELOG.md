@@ -8,6 +8,8 @@
 - Separate default accounts for expenses and income; quick entry picks the right one and can be switched with one tap.
 - Calendar tab on phones.
 - Widget settings moved to the widget itself (long press › Settings on Android 12+); each widget has its own background and opacity.
+- Battery: removed the 30-minute background sync job; device search while the app is open runs in short windows
+  instead of non-stop beacons and a held multicast lock. Unrestricted background use is no longer needed.
 - Notes on charts and reports: pen, eraser, undo and clear; works with a finger, and the S Pen erases while its button is held.
 
 ## 1.0.0

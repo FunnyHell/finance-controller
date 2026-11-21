@@ -76,7 +76,8 @@ class WidgetUpdater @Inject constructor(
     }
 
     companion object {
-        private const val DEBOUNCE_MS = 250L
+        // A sync applies many rows at once; one redraw after the burst is enough.
+        private const val DEBOUNCE_MS = 1_000L
 
         suspend fun refreshAll(context: Context) {
             runCatching { SafeToSpendWidget().updateAll(context) }

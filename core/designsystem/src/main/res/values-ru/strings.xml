@@ -34,6 +34,7 @@
     <string name="bank_app">Приложение банка</string>
     <string name="bank_app_none">Не привязано</string>
     <string name="bank_link_hint">Уведомления с этими цифрами карты или из этого приложения записываются на этот счёт.</string>
+    <string name="battery_hint">Работа в фоне без ограничений не нужна — достаточно режима батареи «Оптимизировано». Только не добавляйте приложение в «Приложения в глубоком сне», иначе уведомления банков не будут разбираться.</string>
     <string name="bills_and_income">Платежи и доходы</string>
     <string name="bills_covered">Счета покрыты</string>
     <string name="bucket_debt">Долги</string>

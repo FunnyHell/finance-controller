@@ -1,5 +1,7 @@
 package com.financecontroller.core.network
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.os.Build
 import android.util.Base64
@@ -71,17 +73,6 @@ class SyncEngine @Inject constructor(
         stopRuntime()
     }
 
-    /** One sync pass for the periodic worker; leaves the engine as it found it. */
-    suspend fun backgroundSync(): SyncReport {
-        if (secrets.key() == null) return SyncReport(0, 0, 0, "Not paired")
-        if (runtime != null) return syncNow()
-        startRuntime()
-        delay(BACKGROUND_DISCOVERY_MS)
-        val report = syncNow()
-        if (!foreground) stopRuntime()
-        return report
-    }
-
     @OptIn(FlowPreview::class)
     @Synchronized
     private fun startRuntime() {
@@ -100,6 +91,7 @@ class SyncEngine @Inject constructor(
                     try {
                         val port = server.start(address)
                         discovery.start(this, port)
+                        discovery.browse()
                         _state.update { it.copy(running = true, wifiBound = true, localAddress = "$address:$port", lastMessage = null) }
                     } catch (failure: Exception) {
                         _state.update { it.copy(running = false, wifiBound = true, lastMessage = failure.message ?: "Server failed to start") }
@@ -112,13 +104,13 @@ class SyncEngine @Inject constructor(
             launch {
                 // A newly visible peer triggers a sync right away.
                 discovery.peers.map { it.keys }.distinctUntilChanged().collect { ids ->
-                    if (ids.isNotEmpty()) syncNow()
+                    if (ids.isNotEmpty()) exchange()
                 }
             }
             launch {
-                // Local writes are pushed shortly after they settle.
+                // Local writes are pushed shortly after they settle; with no peer known yet a short search starts.
                 bus.events.debounce(WRITE_DEBOUNCE_MS).collect {
-                    if (discovery.peers.value.isNotEmpty()) syncNow()
+                    if (discovery.peers.value.isNotEmpty()) exchange() else discovery.browse()
                 }
             }
         }
@@ -134,7 +126,16 @@ class SyncEngine @Inject constructor(
         _state.update { it.copy(running = false, wifiBound = false, localAddress = null, peers = emptyList()) }
     }
 
-    override suspend fun syncNow(): SyncReport = withContext(Dispatchers.IO) {
+    /** Manual sync: when no device is known yet it searches briefly before giving up. */
+    override suspend fun syncNow(): SyncReport {
+        if (runtime != null && secrets.key() != null && discovery.peers.value.isEmpty()) {
+            discovery.browse()
+            withTimeoutOrNull(MANUAL_SEARCH_MS) { discovery.peers.first { it.isNotEmpty() } }
+        }
+        return exchange()
+    }
+
+    private suspend fun exchange(): SyncReport = withContext(Dispatchers.IO) {
         syncMutex.withLock {
             val key = secrets.key()
             if (key == null) {
@@ -261,6 +262,6 @@ class SyncEngine @Inject constructor(
     private companion object {
         const val PAIRING_PREFIX = "fcsync1:"
         const val WRITE_DEBOUNCE_MS = 1_500L
-        const val BACKGROUND_DISCOVERY_MS = 7_000L
+        const val MANUAL_SEARCH_MS = 10_000L
     }
 }

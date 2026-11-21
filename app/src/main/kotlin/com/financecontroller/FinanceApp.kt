@@ -18,7 +18,7 @@ class FinanceApp : Application() {
         super.onCreate()
         installDomainText(this)
         widgetUpdater.start()
-        SyncScheduler.schedule(this)
+        SyncScheduler.cancelLegacyWork(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

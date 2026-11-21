@@ -34,6 +34,7 @@
     <string name="bank_app">Banking app</string>
     <string name="bank_app_none">Not linked</string>
     <string name="bank_link_hint">Notifications mentioning these card digits, or coming from this app, are booked on this account.</string>
+    <string name="battery_hint">Unrestricted background use is not needed: the “Optimised” battery setting is enough. Just do not put the app into “Deep sleeping apps”, or bank notifications will not be read.</string>
     <string name="bills_and_income">Bills &amp; income</string>
     <string name="bills_covered">Bills covered</string>
     <string name="bucket_debt">Debt</string>
