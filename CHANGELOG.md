@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Money flow: choose the period (week, month, quarter, year or any dates) and step through it with ‹ ›.
+- Money flow: limit the report to one or several accounts.
+- Money flow: three views — the flow graph, a table (totals, expenses by category, income by source,
+  accounts, days/weeks/months) and charts (income and spending over time, category and source shares).
+
 ## 1.1.0
 
 - Several accounts and income sources: add, rename and delete accounts; link each one to card endings and a banking app.
