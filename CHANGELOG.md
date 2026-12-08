@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- Debt planner includes credit cards with debt; tap one to set its interest rate and minimum payment
+  (5% of the debt is assumed when none is set).
+- Loans (Plan › Loans): money I borrowed or lent, who, how much, an optional deadline with a reminder on the
+  day, and repayments in parts. Loan money is neither income nor spending. A borrowed sum with a deadline is
+  reserved from the daily allowance, shows among the upcoming bills, and "Paid" there records the repayment.
+
 ## 1.3.0
 
 - Credit cards: an account type with a credit limit. Enter what the bank shows as available; anything below the

@@ -78,6 +78,8 @@ object MarkdownExporter {
                 TransactionType.INCOME -> "income"
                 TransactionType.EXPENSE -> "expense"
                 TransactionType.TRANSFER -> "transfer"
+                TransactionType.LOAN_IN -> "loan in"
+                TransactionType.LOAN_OUT -> "loan out"
             }
             val category = tx.categoryId?.let { categoryById[it]?.name } ?: tx.incomeSource ?: ""
             val account = accountById[tx.accountId]?.name.orEmpty() +

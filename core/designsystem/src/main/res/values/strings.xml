@@ -66,6 +66,7 @@
     <string name="category_delete_hint">Deleting a category keeps its past records; they show as uncategorized.</string>
     <string name="channel_detected">Detected payments</string>
     <string name="channel_detected_description">Asks for a category when a bank notification is recognised</string>
+    <string name="channel_loans">Loan reminders</string>
     <string name="clear_list">Clear list</string>
     <string name="clear_notes">Clear notes</string>
     <string name="countdown_in_days">in %1$d d</string>
@@ -76,6 +77,7 @@
     <string name="credit_hint">Enter the limit and what the bank shows as available. Anything below the limit is debt to pay back; a transfer to this card pays it off and counts as spending.</string>
     <string name="credit_limit">Credit limit</string>
     <string name="credit_repayment">Credit card repayment</string>
+    <string name="credit_terms_hint" formatted="false">The card debt comes from its balance. Without a minimum payment 5% of the debt is assumed.</string>
     <string name="currency">Currency</string>
     <string name="currency_custom">Other symbol</string>
     <string name="currency_hint">Amounts are not converted; only the symbol changes.</string>
@@ -93,6 +95,7 @@
     <string name="edit_category">Edit category</string>
     <string name="edit_debt">Edit debt</string>
     <string name="edit_income">Edit income</string>
+    <string name="edit_loan">Edit loan</string>
     <string name="edit_obligation">Edit obligation</string>
     <string name="edit_transaction">Edit transaction</string>
     <string name="expected_income">Expected income</string>
@@ -141,6 +144,27 @@
     <string name="left_today">Left today %1$s</string>
     <string name="legend_extra">With extra</string>
     <string name="legend_minimum">Minimum payments only</string>
+    <string name="loan">Loan</string>
+    <string name="loan_closed">Settled</string>
+    <string name="loan_due">by %1$s</string>
+    <string name="loan_got_back">Got back</string>
+    <string name="loan_got_back_from">Got back from %1$s</string>
+    <string name="loan_has_deadline">Deadline</string>
+    <string name="loan_hint">A borrowed sum with a deadline is reserved from the daily allowance and shows among upcoming bills. Repayments are recorded on an account and are neither income nor spending.</string>
+    <string name="loan_i_borrowed">I borrowed</string>
+    <string name="loan_i_lent">I lent</string>
+    <string name="loan_of_total">of %1$s</string>
+    <string name="loan_paid_back">Paid back</string>
+    <string name="loan_paid_back_to">Paid back to %1$s</string>
+    <string name="loan_paid_from_account">Money left an account</string>
+    <string name="loan_person">Person</string>
+    <string name="loan_received_on_account">Money reached an account</string>
+    <string name="loan_remind">Remind me on the day</string>
+    <string name="loan_settled">settled</string>
+    <string name="loans_empty">Record money you lent or borrowed: who, how much and by when. Paying back is neither income nor spending.</string>
+    <string name="loans_group_empty">Nothing here.</string>
+    <string name="loans_i_owe">I owe</string>
+    <string name="loans_owed_to_me">Owed to me</string>
     <string name="low_amount">low %1$s</string>
     <string name="money_flow">Money flow</string>
     <string name="money_flow_title">Money flow · %1$s</string>
@@ -157,6 +181,7 @@
     <string name="new_category">New category</string>
     <string name="new_debt">New debt</string>
     <string name="new_income">New income</string>
+    <string name="new_loan">New loan</string>
     <string name="new_obligation">New obligation</string>
     <string name="next_30_days">Next 30 days</string>
     <string name="no_bills_scheduled">No bills scheduled.</string>
@@ -211,6 +236,9 @@
     <string name="recurrence_monthly">Monthly</string>
     <string name="recurrence_once">Once</string>
     <string name="recurrence_weekly">Weekly</string>
+    <string name="reminder_get_back">%1$s should pay you back %2$s</string>
+    <string name="reminder_pay_back">Pay back %1$s: %2$s</string>
+    <string name="reminder_title">Loan due today</string>
     <string name="reserved_amount">Reserved %1$s</string>
     <string name="runway_14_days">Runway · 14 days</string>
     <string name="runway_30_days">Runway · 30 days</string>
@@ -242,6 +270,7 @@
     <string name="tab_bills">Bills</string>
     <string name="tab_debts">Debts</string>
     <string name="tab_income">Income</string>
+    <string name="tab_loans">Loans</string>
     <string name="tab_runway">Runway</string>
     <string name="table_by_account">By account</string>
     <string name="table_expenses_by_category">Expenses by category</string>

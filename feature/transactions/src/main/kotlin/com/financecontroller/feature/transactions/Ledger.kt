@@ -78,7 +78,11 @@ enum class LedgerFilter {
     fun matches(transaction: Transaction, categories: Map<String, Category>): Boolean {
         val bucket = transaction.categoryId?.let { categories[it]?.bucket } ?: Bucket.VARIABLE
         val expense = transaction.type == TransactionType.EXPENSE
-        if (transaction.type == TransactionType.TRANSFER) return this == ALL
+        if (transaction.type == TransactionType.TRANSFER || transaction.type == TransactionType.LOAN_IN ||
+            transaction.type == TransactionType.LOAN_OUT
+        ) {
+            return this == ALL
+        }
         return when (this) {
             ALL -> true
             INCOME -> transaction.type == TransactionType.INCOME
@@ -113,6 +117,7 @@ fun Transaction.toUi(
     val category = categoryId?.let { categories[it] }
     val income = type == TransactionType.INCOME
     if (type == TransactionType.TRANSFER) return transferUi(accounts, currency, zone)
+    if (type == TransactionType.LOAN_IN || type == TransactionType.LOAN_OUT) return loanUi(accounts, currency, zone)
     val onCredit = CreditCards.isCreditPurchase(this, accounts)
     val title = when {
         merchant.isNotBlank() -> merchant
@@ -158,6 +163,21 @@ private fun Transaction.transferUi(accounts: Map<String, Account>, currency: Str
         isIncome = false,
         isImpulse = false,
         color = if (repayment) OneUi.Negative else OneUi.Accent,
+    )
+}
+
+/** Money given, taken or paid back on a personal loan; the person is kept in the merchant field. */
+private fun Transaction.loanUi(accounts: Map<String, Account>, currency: String, zone: ZoneId): TransactionUi {
+    val incoming = type == TransactionType.LOAN_IN
+    val date = Instant.ofEpochMilli(timestamp).atZone(zone).format(ROW_DATE)
+    return TransactionUi(
+        id = id,
+        title = merchant.ifBlank { DomainText.loan },
+        subtitle = listOfNotNull(date, accounts[accountId]?.name, DomainText.loan, note.takeIf { it.isNotBlank() }).joinToString(" · "),
+        amountText = (if (incoming) "+" else "−") + Money.format(amountMinor, currency),
+        isIncome = false,
+        isImpulse = false,
+        color = OneUi.Warning,
     )
 }
 

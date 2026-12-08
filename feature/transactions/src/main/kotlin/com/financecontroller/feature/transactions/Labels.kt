@@ -75,6 +75,7 @@ fun installDomainText(context: Context) {
     DomainText.creditRepayment = context.getString(Res.string.credit_repayment)
     DomainText.transfer = context.getString(Res.string.type_transfer)
     DomainText.onCredit = context.getString(Res.string.on_credit)
+    DomainText.loan = context.getString(Res.string.loan)
     DomainText.buckets = Bucket.entries.associateWith { context.getString(it.titleRes()) }
 }
 

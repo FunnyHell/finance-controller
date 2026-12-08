@@ -16,6 +16,7 @@ object DomainText {
     @Volatile var creditRepayment: String = "Credit card repayment"
     @Volatile var transfer: String = "Transfer"
     @Volatile var onCredit: String = "on credit"
+    @Volatile var loan: String = "Loan"
     @Volatile var buckets: Map<Bucket, String> = Bucket.entries.associateWith { it.label }
 
     fun bucket(bucket: Bucket): String = buckets[bucket] ?: bucket.label

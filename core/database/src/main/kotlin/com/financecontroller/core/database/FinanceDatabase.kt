@@ -9,6 +9,7 @@ import com.financecontroller.core.database.dao.AccountDao
 import com.financecontroller.core.database.dao.AnnotationDao
 import com.financecontroller.core.database.dao.CategoryDao
 import com.financecontroller.core.database.dao.DebtDao
+import com.financecontroller.core.database.dao.LoanDao
 import com.financecontroller.core.database.dao.IncomeScheduleDao
 import com.financecontroller.core.database.dao.ObligationDao
 import com.financecontroller.core.database.dao.TransactionDao
@@ -16,6 +17,7 @@ import com.financecontroller.core.database.entity.AccountEntity
 import com.financecontroller.core.database.entity.AnnotationEntity
 import com.financecontroller.core.database.entity.CategoryEntity
 import com.financecontroller.core.database.entity.DebtEntity
+import com.financecontroller.core.database.entity.LoanEntity
 import com.financecontroller.core.database.entity.IncomeScheduleEntity
 import com.financecontroller.core.database.entity.ObligationEntity
 import com.financecontroller.core.database.entity.TransactionEntity
@@ -28,9 +30,10 @@ import com.financecontroller.core.database.entity.TransactionEntity
         ObligationEntity::class,
         IncomeScheduleEntity::class,
         DebtEntity::class,
+        LoanEntity::class,
         AnnotationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -40,6 +43,7 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun obligationDao(): ObligationDao
     abstract fun incomeScheduleDao(): IncomeScheduleDao
     abstract fun debtDao(): DebtDao
+    abstract fun loanDao(): LoanDao
     abstract fun annotationDao(): AnnotationDao
 
     companion object {
@@ -106,6 +110,21 @@ internal class SeedData(private val context: Context) : RoomDatabase.Callback() 
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS students")
                 insertCategories(db, context, INCOME_CATEGORIES)
+            }
+        }
+
+        /** Version 6 adds personal loans and credit card terms for the debt planner. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN creditAprBps INTEGER")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN creditMinPaymentMinor INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN loanId TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `loans` (`id` TEXT NOT NULL, `direction` TEXT NOT NULL, `person` TEXT NOT NULL, " +
+                        "`amountMinor` INTEGER NOT NULL, `startEpochDay` INTEGER NOT NULL, `dueEpochDay` INTEGER, `remind` INTEGER NOT NULL, " +
+                        "`note` TEXT NOT NULL, `closed` INTEGER NOT NULL, `hlc` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_loans_hlc` ON `loans` (`hlc`)")
             }
         }
 

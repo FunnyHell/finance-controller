@@ -6,6 +6,7 @@ import com.financecontroller.core.database.FinanceDatabase
 import com.financecontroller.core.database.SeedData
 import com.financecontroller.core.database.dao.AnnotationDao
 import com.financecontroller.core.database.dao.DebtDao
+import com.financecontroller.core.database.dao.LoanDao
 import com.financecontroller.core.database.dao.IncomeScheduleDao
 import com.financecontroller.core.database.dao.ObligationDao
 import com.financecontroller.core.database.dao.TransactionDao
@@ -33,7 +34,7 @@ object DatabaseModule {
         System.loadLibrary("sqlcipher")
         return Room.databaseBuilder(context, FinanceDatabase::class.java, FinanceDatabase.NAME)
             .openHelperFactory(SupportOpenHelperFactory(passphraseProvider.passphrase()))
-            .addMigrations(SeedData.migration1to2(context), SeedData.MIGRATION_2_3, SeedData.MIGRATION_3_4, SeedData.MIGRATION_4_5)
+            .addMigrations(SeedData.migration1to2(context), SeedData.MIGRATION_2_3, SeedData.MIGRATION_3_4, SeedData.MIGRATION_4_5, SeedData.MIGRATION_5_6)
             .addCallback(SeedData(context))
             .build()
     }
@@ -55,6 +56,9 @@ object DatabaseModule {
 
     @Provides
     fun debtDao(db: FinanceDatabase): DebtDao = db.debtDao()
+
+    @Provides
+    fun loanDao(db: FinanceDatabase): LoanDao = db.loanDao()
 
     @Provides
     fun annotationDao(db: FinanceDatabase): AnnotationDao = db.annotationDao()

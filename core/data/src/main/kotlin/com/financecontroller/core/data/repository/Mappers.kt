@@ -1,5 +1,9 @@
 package com.financecontroller.core.data.repository
 
+import com.financecontroller.core.database.entity.LoanEntity
+import com.financecontroller.core.database.entity.LoanWithRepaid
+import com.financecontroller.core.domain.model.Loan
+import com.financecontroller.core.domain.model.LoanDirection
 import com.financecontroller.core.database.entity.AccountEntity
 import com.financecontroller.core.database.entity.AccountWithBalance
 import com.financecontroller.core.database.entity.CategoryEntity
@@ -32,13 +36,18 @@ internal fun AccountWithBalance.toDomain() = Account(
     cardDigits = account.cardDigits,
     bankPackage = account.bankPackage,
     creditLimitMinor = account.creditLimitMinor,
+    creditAprBps = account.creditAprBps,
+    creditMinPaymentMinor = account.creditMinPaymentMinor,
     icon = account.icon,
     colorArgb = account.colorArgb,
 )
 
 internal fun Account.toEntity(hlc: String) =
     AccountEntity(id, name, type.name, openingBalanceMinor, hlc, cardDigits = cardDigits?.trim()?.ifEmpty { null }, bankPackage = bankPackage,
-        creditLimitMinor = creditLimitMinor?.takeIf { type == AccountType.CREDIT }, icon = icon, colorArgb = colorArgb,
+        creditLimitMinor = creditLimitMinor?.takeIf { type == AccountType.CREDIT },
+        creditAprBps = creditAprBps?.takeIf { type == AccountType.CREDIT },
+        creditMinPaymentMinor = creditMinPaymentMinor?.takeIf { type == AccountType.CREDIT },
+        icon = icon, colorArgb = colorArgb,
     )
 
 internal fun CategoryEntity.toDomain() = Category(id, name, enumOr(bucket, Bucket.VARIABLE), colorArgb, sortOrder)
@@ -59,6 +68,7 @@ internal fun TransactionEntity.toDomain() = Transaction(
     incomeSource = incomeSource,
     obligationId = obligationId,
     transferAccountId = transferAccountId,
+    loanId = loanId,
 )
 
 internal fun Transaction.toEntity(hlc: String) = TransactionEntity(
@@ -75,6 +85,7 @@ internal fun Transaction.toEntity(hlc: String) = TransactionEntity(
     incomeSource = incomeSource,
     obligationId = obligationId,
     transferAccountId = transferAccountId,
+    loanId = loanId,
     hlc = hlc,
 )
 
@@ -117,3 +128,29 @@ internal fun DebtEntity.toDomain() = Debt(id, name, balanceMinor, aprBps, minPay
 
 internal fun Debt.toEntity(hlc: String) = DebtEntity(id, name, balanceMinor, aprBps, minPaymentMinor, hlc)
 
+
+internal fun LoanWithRepaid.toDomain() = Loan(
+    id = loan.id,
+    direction = enumOr(loan.direction, LoanDirection.LENT),
+    person = loan.person,
+    amountMinor = loan.amountMinor,
+    startEpochDay = loan.startEpochDay,
+    dueEpochDay = loan.dueEpochDay,
+    remind = loan.remind,
+    note = loan.note,
+    closed = loan.closed,
+    repaidMinor = repaidMinor,
+)
+
+internal fun Loan.toEntity(hlc: String) = LoanEntity(
+    id = id,
+    direction = direction.name,
+    person = person,
+    amountMinor = amountMinor,
+    startEpochDay = startEpochDay,
+    dueEpochDay = dueEpochDay,
+    remind = remind,
+    note = note,
+    closed = closed,
+    hlc = hlc,
+)

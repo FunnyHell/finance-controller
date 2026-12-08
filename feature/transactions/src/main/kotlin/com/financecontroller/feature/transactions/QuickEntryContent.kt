@@ -85,7 +85,7 @@ private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent
     val accent = when (state.type) {
         TransactionType.EXPENSE -> MaterialTheme.colorScheme.primary
         TransactionType.INCOME -> OneUi.Positive
-        TransactionType.TRANSFER -> OneUi.Warning
+        else -> OneUi.Warning
     }
 
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {

@@ -17,6 +17,7 @@ No account, no server, no analytics. [Русская версия](README.ru.md)
 - **Bank notifications** are parsed on the device to suggest records in one tap.
 - **Several accounts**: cards, cash, savings and credit cards with icons or pictures; transfers between them;
   notifications land on the right card by its last digits or banking app. Pull Home down to see every balance.
+- **Loans**: who owes whom, how much and by when, with a reminder on the day; repayments in parts.
 - **Credit cards**: debt below the limit is reserved from the daily allowance; purchases on credit are borrowing,
   paying the card back is the spending.
 - **Widgets** with their own light, dark or system background and opacity (long press a widget › Settings).

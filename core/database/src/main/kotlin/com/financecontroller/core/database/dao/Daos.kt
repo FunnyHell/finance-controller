@@ -10,6 +10,8 @@ import com.financecontroller.core.database.entity.AnnotationEntity
 import com.financecontroller.core.database.entity.CategoryEntity
 import com.financecontroller.core.database.entity.DebtEntity
 import com.financecontroller.core.database.entity.IncomeScheduleEntity
+import com.financecontroller.core.database.entity.LoanEntity
+import com.financecontroller.core.database.entity.LoanWithRepaid
 import com.financecontroller.core.database.entity.ObligationEntity
 import com.financecontroller.core.database.entity.TransactionEntity
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +21,7 @@ interface AccountDao {
     @Query(
         """
         SELECT a.*, a.openingBalanceMinor + COALESCE((
-            SELECT SUM(CASE WHEN t.type = 'INCOME' THEN t.amountMinor ELSE -t.amountMinor END)
+            SELECT SUM(CASE WHEN t.type IN ('INCOME', 'LOAN_IN') THEN t.amountMinor ELSE -t.amountMinor END)
             FROM transactions t WHERE t.accountId = a.id AND t.is_deleted = 0
         ), 0) + COALESCE((
             SELECT SUM(t.amountMinor)
@@ -136,6 +138,34 @@ interface DebtDao {
     suspend fun upsert(entity: DebtEntity)
 
     @Query("UPDATE debts SET is_deleted = 1, hlc = :hlc WHERE id = :id")
+    suspend fun softDelete(id: String, hlc: String)
+}
+
+@Dao
+interface LoanDao {
+    /** Each loan with the sum paid back: money coming in for a lent loan, going out for a borrowed one. */
+    @Query(
+        """
+        SELECT l.*, COALESCE((
+            SELECT SUM(t.amountMinor) FROM transactions t
+            WHERE t.loanId = l.id AND t.is_deleted = 0
+              AND t.type = CASE l.direction WHEN 'LENT' THEN 'LOAN_IN' ELSE 'LOAN_OUT' END
+        ), 0) AS repaid_minor
+        FROM loans l WHERE l.is_deleted = 0 ORDER BY l.closed, l.dueEpochDay IS NULL, l.dueEpochDay, l.startEpochDay DESC
+        """,
+    )
+    fun observeWithRepaid(): Flow<List<LoanWithRepaid>>
+
+    @Query("SELECT * FROM loans WHERE id = :id")
+    suspend fun find(id: String): LoanEntity?
+
+    @Query("SELECT * FROM loans WHERE hlc > :hlc")
+    suspend fun changedSince(hlc: String): List<LoanEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: LoanEntity)
+
+    @Query("UPDATE loans SET is_deleted = 1, hlc = :hlc WHERE id = :id")
     suspend fun softDelete(id: String, hlc: String)
 }
 

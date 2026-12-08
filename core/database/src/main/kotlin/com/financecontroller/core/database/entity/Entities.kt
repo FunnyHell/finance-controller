@@ -28,6 +28,8 @@ data class AccountEntity(
     val cardDigits: String? = null,
     val bankPackage: String? = null,
     val creditLimitMinor: Long? = null,
+    val creditAprBps: Int? = null,
+    val creditMinPaymentMinor: Long? = null,
     val icon: String? = null,
     val colorArgb: Long? = null,
 ) : SyncedEntity
@@ -62,7 +64,29 @@ data class TransactionEntity(
     override val hlc: String,
     @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
     val transferAccountId: String? = null,
+    val loanId: String? = null,
 ) : SyncedEntity
+
+@Serializable
+@Entity(tableName = "loans", indices = [Index("hlc")])
+data class LoanEntity(
+    @PrimaryKey override val id: String,
+    val direction: String,
+    val person: String,
+    val amountMinor: Long,
+    val startEpochDay: Long,
+    val dueEpochDay: Long? = null,
+    val remind: Boolean = false,
+    val note: String = "",
+    val closed: Boolean = false,
+    override val hlc: String,
+    @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
+) : SyncedEntity
+
+data class LoanWithRepaid(
+    @androidx.room.Embedded val loan: LoanEntity,
+    @ColumnInfo(name = "repaid_minor") val repaidMinor: Long,
+)
 
 @Serializable
 @Entity(tableName = "obligations", indices = [Index("hlc")])

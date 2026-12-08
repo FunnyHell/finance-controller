@@ -3,6 +3,7 @@ package com.financecontroller.core.domain.usecase
 import com.financecontroller.core.domain.model.Account
 import com.financecontroller.core.domain.model.Bucket
 import com.financecontroller.core.domain.model.Category
+import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.Transaction
 import com.financecontroller.core.domain.model.TransactionType
 import com.financecontroller.core.domain.sankey.SankeyGraphBuilder
@@ -44,6 +45,7 @@ object CreditCards {
                     transferAccountId = null,
                 )
                 tx.type == TransactionType.TRANSFER -> null
+                tx.type == TransactionType.LOAN_IN || tx.type == TransactionType.LOAN_OUT -> null
                 isCreditPurchase(tx, byId) -> null
                 else -> tx
             }
@@ -52,6 +54,24 @@ object CreditCards {
 
     /** Categories with the repayment group added, for code that resolves [forStatistics] records. */
     fun withRepayment(categories: List<Category>): List<Category> = categories + repaymentCategory()
+
+    /**
+     * Credit cards with debt as debts for the payoff planner. Without a minimum payment set,
+     * 5% of the debt (at least 500) is assumed, a common bank minimum.
+     */
+    fun asDebts(accounts: List<Account>): List<Debt> = accounts
+        .filter { it.isCredit && it.debtMinor > 0 }
+        .map { card ->
+            Debt(
+                id = DEBT_PREFIX + card.id,
+                name = card.name,
+                balanceMinor = card.debtMinor,
+                aprBps = card.creditAprBps ?: 0,
+                minPaymentMinor = card.creditMinPaymentMinor?.takeIf { it > 0 } ?: maxOf(card.debtMinor / 20, 500_00),
+            )
+        }
+
+    const val DEBT_PREFIX = "credit:"
 
     /** Debt across all credit cards. */
     fun totalDebt(accounts: List<Account>): Long = accounts.sumOf { it.debtMinor }

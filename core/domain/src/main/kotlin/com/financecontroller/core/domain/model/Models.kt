@@ -19,6 +19,37 @@ enum class TransactionType {
 
     /** Money moved from [Transaction.accountId] to [Transaction.transferAccountId]; neither income nor spending. */
     TRANSFER,
+
+    /** Money that came in through a loan: borrowed, or a lent sum paid back. Neither income nor spending. */
+    LOAN_IN,
+
+    /** Money that went out through a loan: lent, or a borrowed sum paid back. Neither income nor spending. */
+    LOAN_OUT,
+}
+
+enum class LoanDirection {
+    /** I lent the money: the person owes me. */
+    LENT,
+
+    /** I borrowed the money: I owe the person. */
+    BORROWED,
+}
+
+/** A personal loan; [repaidMinor] is the sum of the recorded repayments. */
+data class Loan(
+    val id: String,
+    val direction: LoanDirection,
+    val person: String,
+    val amountMinor: Long,
+    val startEpochDay: Long,
+    val dueEpochDay: Long? = null,
+    val remind: Boolean = false,
+    val note: String = "",
+    val closed: Boolean = false,
+    val repaidMinor: Long = 0,
+) {
+    val remainingMinor: Long get() = (amountMinor - repaidMinor).coerceAtLeast(0)
+    val isSettled: Boolean get() = closed || remainingMinor == 0L
 }
 
 enum class TransactionSource { MANUAL, WIDGET, NOTIFICATION, BILL }
@@ -37,6 +68,10 @@ data class Account(
     val bankPackage: String? = null,
     /** Credit limit of a [AccountType.CREDIT] account. */
     val creditLimitMinor: Long? = null,
+    /** Yearly interest of a credit card in basis points, for the debt planner. */
+    val creditAprBps: Int? = null,
+    /** Minimum monthly payment of a credit card, for the debt planner. */
+    val creditMinPaymentMinor: Long? = null,
     /** An emoji, or "img:<file>" for a picture stored on this device. */
     val icon: String? = null,
     val colorArgb: Long? = null,
@@ -80,6 +115,8 @@ data class Transaction(
     val obligationId: String? = null,
     /** Receiving account of a [TransactionType.TRANSFER]. */
     val transferAccountId: String? = null,
+    /** The loan a [TransactionType.LOAN_IN] or [TransactionType.LOAN_OUT] belongs to. */
+    val loanId: String? = null,
 )
 
 data class Obligation(

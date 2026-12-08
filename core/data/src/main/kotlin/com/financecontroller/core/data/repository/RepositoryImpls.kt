@@ -1,5 +1,9 @@
 package com.financecontroller.core.data.repository
 
+import com.financecontroller.core.database.dao.LoanDao
+import com.financecontroller.core.domain.model.Loan
+import com.financecontroller.core.domain.repository.LoanRepository
+import kotlinx.coroutines.flow.first
 import com.financecontroller.core.database.dao.AccountDao
 import com.financecontroller.core.database.dao.AnnotationDao
 import com.financecontroller.core.database.dao.CategoryDao
@@ -148,6 +152,27 @@ class DebtRepositoryImpl @Inject constructor(
 
     override suspend fun upsert(debt: Debt) {
         dao.upsert(debt.toEntity(hlc.next()))
+        bus.notifyChanged()
+    }
+
+    override suspend fun delete(id: String) {
+        dao.softDelete(id, hlc.next())
+        bus.notifyChanged()
+    }
+}
+
+@Singleton
+class LoanRepositoryImpl @Inject constructor(
+    private val dao: LoanDao,
+    private val hlc: HlcSource,
+    private val bus: DataChangeBus,
+) : LoanRepository {
+    override fun observeAll(): Flow<List<Loan>> = dao.observeWithRepaid().map { rows -> rows.map { it.toDomain() } }.distinctUntilChanged()
+
+    override suspend fun get(id: String): Loan? = observeAll().first().firstOrNull { it.id == id }
+
+    override suspend fun upsert(loan: Loan) {
+        dao.upsert(loan.toEntity(hlc.next()))
         bus.notifyChanged()
     }
 

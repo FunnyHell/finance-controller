@@ -4,6 +4,7 @@ import com.financecontroller.core.data.repository.AccountRepositoryImpl
 import com.financecontroller.core.data.repository.AnnotationRepositoryImpl
 import com.financecontroller.core.data.repository.CategoryRepositoryImpl
 import com.financecontroller.core.data.repository.DebtRepositoryImpl
+import com.financecontroller.core.data.repository.LoanRepositoryImpl
 import com.financecontroller.core.data.repository.IncomeScheduleRepositoryImpl
 import com.financecontroller.core.data.repository.ObligationRepositoryImpl
 import com.financecontroller.core.data.repository.SettingsRepositoryImpl
@@ -14,6 +15,7 @@ import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.AnnotationRepository
 import com.financecontroller.core.domain.repository.CategoryRepository
 import com.financecontroller.core.domain.repository.DebtRepository
+import com.financecontroller.core.domain.repository.LoanRepository
 import com.financecontroller.core.domain.repository.IncomeScheduleRepository
 import com.financecontroller.core.domain.repository.ObligationRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
@@ -36,6 +38,7 @@ abstract class DataModule {
     @Binds abstract fun obligations(impl: ObligationRepositoryImpl): ObligationRepository
     @Binds abstract fun incomes(impl: IncomeScheduleRepositoryImpl): IncomeScheduleRepository
     @Binds abstract fun debts(impl: DebtRepositoryImpl): DebtRepository
+    @Binds abstract fun loans(impl: LoanRepositoryImpl): LoanRepository
     @Binds abstract fun annotations(impl: AnnotationRepositoryImpl): AnnotationRepository
     @Binds abstract fun settings(impl: SettingsRepositoryImpl): SettingsRepository
     @Binds abstract fun hlc(impl: LocalHlcSource): HlcSource

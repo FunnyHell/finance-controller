@@ -116,6 +116,7 @@ fun TransactionEditorDialog(
 
     val isIncome = type == TransactionType.INCOME
     val isTransfer = type == TransactionType.TRANSFER
+    val isLoan = type == TransactionType.LOAN_IN || type == TransactionType.LOAN_OUT
     val visibleCategories = if (isTransfer) emptyList() else state.categories.filter { (it.bucket == Bucket.INCOME) == isIncome }
 
     FormDialog(
@@ -153,7 +154,8 @@ fun TransactionEditorDialog(
             onDismiss()
         },
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // A loan record keeps its type: it belongs to the loan and changes only its amount, date or account.
+        if (!isLoan) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SelectableChip(stringResource(Res.string.type_expense), type == TransactionType.EXPENSE, {
                 if (type != TransactionType.EXPENSE) categoryId = null
                 type = TransactionType.EXPENSE

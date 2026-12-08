@@ -8,6 +8,7 @@ import com.financecontroller.core.domain.model.TransactionSource
 import com.financecontroller.core.domain.model.TransactionType
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.DebtRepository
+import com.financecontroller.core.domain.repository.LoanRepository
 import com.financecontroller.core.domain.repository.ObligationRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
 import com.financecontroller.core.domain.repository.TransactionRepository
@@ -53,6 +54,7 @@ class AddTransactionUseCase @Inject constructor(
         incomeSource: String? = null,
         timestamp: Long? = null,
         transferAccountId: String? = null,
+        loanId: String? = null,
     ): Transaction? {
         if (amountMinor <= 0) return null
         if (type == TransactionType.TRANSFER && (transferAccountId == null || transferAccountId == accountId)) return null
@@ -70,6 +72,7 @@ class AddTransactionUseCase @Inject constructor(
             source = source,
             incomeSource = incomeSource,
             transferAccountId = transferAccountId.takeIf { type == TransactionType.TRANSFER },
+            loanId = loanId,
         )
         transactions.upsert(transaction)
         return transaction
@@ -86,6 +89,8 @@ class MarkObligationPaidUseCase @Inject constructor(
     private val debts: DebtRepository,
     private val resolveAccount: ResolveDefaultAccountUseCase,
     private val time: TimeProvider,
+    private val repayLoan: RecordLoanRepaymentUseCase,
+    private val loans: LoanRepository,
 ) {
     /**
      * [actualAmountMinor] is what was really paid when it differs from the planned amount;
@@ -96,6 +101,11 @@ class MarkObligationPaidUseCase @Inject constructor(
         actualAmountMinor: Long? = null,
         updateEstimate: Boolean = false,
     ): Boolean {
+        // A loan shown among the bills is paid back as a loan repayment.
+        Loans.loanIdOf(obligationId)?.let { loanId ->
+            val loan = loans.get(loanId) ?: return false
+            return repayLoan(loanId, actualAmountMinor?.takeIf { it > 0 } ?: loan.remainingMinor)
+        }
         val obligation = obligations.get(obligationId) ?: return false
         val paidMinor = actualAmountMinor?.takeIf { it > 0 } ?: obligation.amountMinor
         if (obligation.recurrence == Recurrence.NONE && obligation.isPaid) return false

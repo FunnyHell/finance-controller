@@ -56,7 +56,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 private enum class PlanTab(val label: Int) {
-    BILLS(Res.string.tab_bills), INCOME(Res.string.tab_income), DEBTS(Res.string.tab_debts), RUNWAY(Res.string.tab_runway), AUDIT(Res.string.tab_audit)
+    BILLS(Res.string.tab_bills), INCOME(Res.string.tab_income), DEBTS(Res.string.tab_debts), LOANS(Res.string.tab_loans), RUNWAY(Res.string.tab_runway), AUDIT(Res.string.tab_audit)
 }
 
 private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
@@ -91,6 +91,7 @@ fun PlanScreen(modifier: Modifier = Modifier, viewModel: PlanViewModel = hiltVie
                     PlanTab.BILLS -> BillsSection(state, viewModel::onIntent)
                     PlanTab.INCOME -> IncomeSection(state, viewModel::onIntent)
                     PlanTab.DEBTS -> DebtPlannerSection(state, viewModel::onIntent)
+                    PlanTab.LOANS -> LoansSection(state, viewModel::onIntent)
                     PlanTab.RUNWAY -> RunwaySection(state)
                     PlanTab.AUDIT -> Unit
                 }
@@ -106,6 +107,8 @@ fun DebtPlannerPane(modifier: Modifier = Modifier, viewModel: PlanViewModel = hi
     val state by viewModel.state.collectAsStateWithLifecycle()
     Column(modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         DebtPlannerSection(state, viewModel::onIntent)
+        VSpace(12.dp)
+        LoansSection(state, viewModel::onIntent)
     }
 }
 

@@ -1,5 +1,10 @@
 package com.financecontroller.feature.planning
 
+import com.financecontroller.core.domain.model.Loan
+import com.financecontroller.core.domain.repository.LoanRepository
+import com.financecontroller.core.domain.usecase.CreditCards
+import com.financecontroller.core.domain.usecase.RecordLoanRepaymentUseCase
+import com.financecontroller.core.domain.usecase.SaveLoanUseCase
 import androidx.lifecycle.viewModelScope
 import com.financecontroller.core.designsystem.MviViewModel
 import com.financecontroller.core.domain.engine.DebtSimulator
@@ -27,7 +32,9 @@ data class PlanState(
     val snapshot: FinanceSnapshot = FinanceSnapshot.EMPTY,
     val obligations: List<Obligation> = emptyList(),
     val incomes: List<IncomeSchedule> = emptyList(),
+    /** Debts from the planner plus credit cards that carry debt (ids start with [CreditCards.DEBT_PREFIX]). */
     val debts: List<Debt> = emptyList(),
+    val loans: List<Loan> = emptyList(),
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val strategy: DebtStrategy = DebtStrategy.AVALANCHE,
@@ -55,13 +62,20 @@ sealed interface PlanIntent {
     data class DeleteDebt(val id: String) : PlanIntent
     data class SetStrategy(val value: DebtStrategy) : PlanIntent
     data class SetExtra(val minor: Long) : PlanIntent
+    data class SaveCreditTerms(val accountId: String, val aprBps: Int?, val minPaymentMinor: Long?) : PlanIntent
+    data class SaveLoan(val loan: Loan, val isNew: Boolean, val accountId: String?) : PlanIntent
+    data class DeleteLoan(val id: String) : PlanIntent
+    data class RepayLoan(val id: String, val amountMinor: Long, val accountId: String?) : PlanIntent
 }
 
 @HiltViewModel
 class PlanViewModel @Inject constructor(
     observeSnapshot: ObserveFinanceSnapshotUseCase,
-    accounts: AccountRepository,
+    private val accounts: AccountRepository,
     categories: CategoryRepository,
+    private val loans: LoanRepository,
+    private val saveLoan: SaveLoanUseCase,
+    private val repayLoan: RecordLoanRepaymentUseCase,
     private val obligations: ObligationRepository,
     private val incomes: IncomeScheduleRepository,
     private val debts: DebtRepository,
@@ -72,23 +86,26 @@ class PlanViewModel @Inject constructor(
         val obligations: List<Obligation>,
         val incomes: List<IncomeSchedule>,
         val debts: List<Debt>,
+        val loans: List<Loan>,
     )
 
     init {
-        val lists = combine(obligations.observeAll(), incomes.observeAll(), debts.observeAll()) { o, i, d ->
-            Lists(o, i, d)
+        val lists = combine(obligations.observeAll(), incomes.observeAll(), debts.observeAll(), loans.observeAll()) { o, i, d, l ->
+            Lists(o, i, d, l)
         }
         viewModelScope.launch {
             combine(observeSnapshot(), lists, accounts.observeAll(), categories.observeAll()) { snapshot, l, accountList, categoryList ->
+                val allDebts = l.debts + CreditCards.asDebts(accountList)
                 setState {
                     copy(
                         snapshot = snapshot,
                         obligations = l.obligations,
                         incomes = l.incomes,
-                        debts = l.debts,
+                        debts = allDebts,
+                        loans = l.loans,
                         accounts = accountList,
                         categories = categoryList,
-                        whatIf = simulate(l.debts, strategy, extraMonthlyMinor),
+                        whatIf = simulate(allDebts, strategy, extraMonthlyMinor),
                     )
                 }
             }.collect { }
@@ -110,6 +127,14 @@ class PlanViewModel @Inject constructor(
             is PlanIntent.SetExtra -> setState {
                 copy(extraMonthlyMinor = intent.minor, whatIf = simulate(debts, strategy, intent.minor))
             }
+            is PlanIntent.SaveCreditTerms -> viewModelScope.launch {
+                current.accounts.firstOrNull { it.id == intent.accountId }?.let { card ->
+                    accounts.upsert(card.copy(creditAprBps = intent.aprBps, creditMinPaymentMinor = intent.minPaymentMinor))
+                }
+            }
+            is PlanIntent.SaveLoan -> viewModelScope.launch { saveLoan(intent.loan, intent.isNew, intent.accountId) }
+            is PlanIntent.DeleteLoan -> viewModelScope.launch { loans.delete(intent.id) }
+            is PlanIntent.RepayLoan -> viewModelScope.launch { repayLoan(intent.id, intent.amountMinor, intent.accountId) }
         }
     }
 

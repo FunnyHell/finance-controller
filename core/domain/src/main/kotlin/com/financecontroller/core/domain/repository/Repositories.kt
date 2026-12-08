@@ -5,6 +5,7 @@ import com.financecontroller.core.domain.model.AppSettings
 import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.IncomeSchedule
+import com.financecontroller.core.domain.model.Loan
 import com.financecontroller.core.domain.model.Obligation
 import com.financecontroller.core.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,13 @@ interface DebtRepository {
     fun observeAll(): Flow<List<Debt>>
     suspend fun get(id: String): Debt?
     suspend fun upsert(debt: Debt)
+    suspend fun delete(id: String)
+}
+
+interface LoanRepository {
+    fun observeAll(): Flow<List<Loan>>
+    suspend fun get(id: String): Loan?
+    suspend fun upsert(loan: Loan)
     suspend fun delete(id: String)
 }
 

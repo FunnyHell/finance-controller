@@ -1,5 +1,7 @@
 package com.financecontroller.feature.planning
 
+import com.financecontroller.core.domain.model.Account
+import com.financecontroller.core.domain.usecase.CreditCards
 import androidx.compose.ui.res.stringResource
 import com.financecontroller.core.designsystem.R as Res
 import com.financecontroller.feature.transactions.FormField
@@ -50,6 +52,7 @@ import kotlin.math.roundToLong
 /** Avalanche / snowball payoff planner with the what-if slider. Used on the phone and in the tablet detail pane. */
 @Composable
 internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit, modifier: Modifier = Modifier) {
+    var editingCard by remember { mutableStateOf<Account?>(null) }
     var editing by remember { mutableStateOf<Debt?>(null) }
     var creating by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
@@ -60,13 +63,18 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
             if (state.debts.isEmpty()) EmptyHint(stringResource(Res.string.debts_empty))
             state.debts.forEach { debt ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { editing = debt }.padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        val cardId = debt.id.removePrefix(CreditCards.DEBT_PREFIX).takeIf { debt.id.startsWith(CreditCards.DEBT_PREFIX) }
+                        if (cardId != null) editingCard = state.accounts.firstOrNull { it.id == cardId } else editing = debt
+                    }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(debt.name, style = MaterialTheme.typography.bodyLarge)
+                        val isCard = debt.id.startsWith(CreditCards.DEBT_PREFIX)
+                        Text((if (isCard) "💳 " else "") + debt.name, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            stringResource(Res.string.debt_line, "%.2f".format(debt.aprBps / 100.0), Money.formatCompact(debt.minPaymentMinor, state.currency)),
+                            stringResource(Res.string.debt_line, "%.2f".format(debt.aprBps / 100.0), Money.formatCompact(debt.minPaymentMinor, state.currency)) +
+                                if (isCard) " · " + stringResource(Res.string.account_credit) else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = OneUi.OnSurfaceDim,
                         )
@@ -149,6 +157,24 @@ internal fun DebtPlannerSection(state: PlanState, onIntent: (PlanIntent) -> Unit
                     Text(stringResource(Res.string.payoff_order, order.joinToString(" → ")), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
                 }
             }
+        }
+    }
+
+    editingCard?.let { card ->
+        val aprLabel = stringResource(Res.string.field_apr)
+        val minimumLabel = stringResource(Res.string.field_min_payment)
+        val apr = remember(card) { FormField(aprLabel, card.creditAprBps?.let { "%.2f".format(java.util.Locale.ROOT, it / 100.0) }.orEmpty(), KeyboardType.Decimal) }
+        val minimum = remember(card) { moneyField(minimumLabel, card.creditMinPaymentMinor) }
+        FormDialog(
+            title = card.name,
+            fields = listOf(apr, minimum),
+            onDismiss = { editingCard = null },
+            onConfirm = {
+                onIntent(PlanIntent.SaveCreditTerms(card.id, apr.decimal?.let { (it * 100).toInt() }, minimum.money?.takeIf { it > 0 }))
+                editingCard = null
+            },
+        ) {
+            Text(stringResource(Res.string.credit_terms_hint), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
         }
     }
 

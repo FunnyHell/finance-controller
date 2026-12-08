@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.financecontroller.core.domain.parser.BankNotificationParser
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.CategoryRepository
+import com.financecontroller.core.domain.repository.LoanRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
 import com.financecontroller.core.domain.usecase.AddTransactionUseCase
 import com.financecontroller.core.domain.usecase.MarkObligationPaidUseCase
@@ -44,6 +45,7 @@ interface WidgetEntryPoint {
     fun addTransaction(): AddTransactionUseCase
     fun categories(): CategoryRepository
     fun accounts(): AccountRepository
+    fun loans(): LoanRepository
     fun settings(): SettingsRepository
     fun parser(): BankNotificationParser
     fun time(): TimeProvider

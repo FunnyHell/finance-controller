@@ -14,6 +14,7 @@ import com.financecontroller.core.domain.model.Transaction
 import com.financecontroller.core.domain.model.TransactionType
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.IncomeScheduleRepository
+import com.financecontroller.core.domain.repository.LoanRepository
 import com.financecontroller.core.domain.repository.ObligationRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
 import com.financecontroller.core.domain.repository.TransactionRepository
@@ -107,6 +108,7 @@ object SnapshotCalculator {
 class ObserveFinanceSnapshotUseCase @Inject constructor(
     private val accounts: AccountRepository,
     private val obligations: ObligationRepository,
+    private val loans: LoanRepository,
     private val incomes: IncomeScheduleRepository,
     private val transactions: TransactionRepository,
     private val settings: SettingsRepository,
@@ -122,7 +124,9 @@ class ObserveFinanceSnapshotUseCase @Inject constructor(
     operator fun invoke(): Flow<FinanceSnapshot> = time.days().flatMapLatest { today ->
         val dayStart = time.startOfDayMillis(today)
         val dayEnd = time.startOfDayMillis(today.plusDays(1))
-        val plan = combine(obligations.observeAll(), incomes.observeAll(), settings.settings) { o, i, st ->
+        // Loans I have to pay back by a date count like one-off bills.
+        val bills = combine(obligations.observeAll(), loans.observeAll()) { o, l -> o + Loans.asObligations(l) }
+        val plan = combine(bills, incomes.observeAll(), settings.settings) { o, i, st ->
             Plan(o, i, st)
         }
         combine(accounts.observeAll(), transactions.observeBetween(dayStart, dayEnd), plan) { accountList, todayTx, p ->

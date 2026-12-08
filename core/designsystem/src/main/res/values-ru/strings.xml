@@ -66,6 +66,7 @@
     <string name="category_delete_hint">При удалении категории прошлые записи сохранятся и будут без категории.</string>
     <string name="channel_detected">Распознанные платежи</string>
     <string name="channel_detected_description">Спрашивает категорию, когда распознано уведомление банка</string>
+    <string name="channel_loans">Напоминания о займах</string>
     <string name="clear_list">Очистить список</string>
     <string name="clear_notes">Стереть пометки</string>
     <string name="countdown_in_days">через %1$d дн.</string>
@@ -76,6 +77,7 @@
     <string name="credit_hint">Укажите лимит и сколько доступно по данным банка. Всё, что ниже лимита, — долг. Перевод на эту карту гасит его и считается расходом.</string>
     <string name="credit_limit">Кредитный лимит</string>
     <string name="credit_repayment">Погашение кредитной карты</string>
+    <string name="credit_terms_hint" formatted="false">Долг берётся из баланса карты. Если минимальный платёж не указан, считается 5% от долга.</string>
     <string name="currency">Валюта</string>
     <string name="currency_custom">Другой символ</string>
     <string name="currency_hint">Суммы не пересчитываются, меняется только знак валюты.</string>
@@ -93,6 +95,7 @@
     <string name="edit_category">Изменить категорию</string>
     <string name="edit_debt">Изменить долг</string>
     <string name="edit_income">Изменить доход</string>
+    <string name="edit_loan">Изменить займ</string>
     <string name="edit_obligation">Изменить платёж</string>
     <string name="edit_transaction">Изменить запись</string>
     <string name="expected_income">Ожидаемые доходы</string>
@@ -141,6 +144,27 @@
     <string name="left_today">Осталось на сегодня %1$s</string>
     <string name="legend_extra">С доплатой</string>
     <string name="legend_minimum">Только минимальные платежи</string>
+    <string name="loan">Займ</string>
+    <string name="loan_closed">Закрыт</string>
+    <string name="loan_due">до %1$s</string>
+    <string name="loan_got_back">Вернули</string>
+    <string name="loan_got_back_from">Вернул(а) %1$s</string>
+    <string name="loan_has_deadline">Есть срок</string>
+    <string name="loan_hint">Сумма, которую вы должны вернуть к сроку, резервируется из дневного лимита и видна в ближайших платежах. Возвраты записываются на счёт и не считаются ни доходом, ни расходом.</string>
+    <string name="loan_i_borrowed">Я занял</string>
+    <string name="loan_i_lent">Я одолжил</string>
+    <string name="loan_of_total">из %1$s</string>
+    <string name="loan_paid_back">Вернул</string>
+    <string name="loan_paid_back_to">Возврат: %1$s</string>
+    <string name="loan_paid_from_account">Деньги ушли со счёта</string>
+    <string name="loan_person">Кто</string>
+    <string name="loan_received_on_account">Деньги пришли на счёт</string>
+    <string name="loan_remind">Напомнить в этот день</string>
+    <string name="loan_settled">погашен</string>
+    <string name="loans_empty">Записывайте, кому вы одолжили и у кого заняли: кто, сколько и до какого числа. Возврат — не доход и не расход.</string>
+    <string name="loans_group_empty">Пусто.</string>
+    <string name="loans_i_owe">Я должен</string>
+    <string name="loans_owed_to_me">Мне должны</string>
     <string name="low_amount">мин. %1$s</string>
     <string name="money_flow">Потоки денег</string>
     <string name="money_flow_title">Потоки денег · %1$s</string>
@@ -157,6 +181,7 @@
     <string name="new_category">Новая категория</string>
     <string name="new_debt">Новый долг</string>
     <string name="new_income">Новый доход</string>
+    <string name="new_loan">Новый займ</string>
     <string name="new_obligation">Новый платёж</string>
     <string name="next_30_days">Ближайшие 30 дней</string>
     <string name="no_bills_scheduled">Платежей нет.</string>
@@ -211,6 +236,9 @@
     <string name="recurrence_monthly">Ежемесячно</string>
     <string name="recurrence_once">Однократно</string>
     <string name="recurrence_weekly">Еженедельно</string>
+    <string name="reminder_get_back">%1$s должен вернуть вам %2$s</string>
+    <string name="reminder_pay_back">Верните %1$s: %2$s</string>
+    <string name="reminder_title">Сегодня срок по займу</string>
     <string name="reserved_amount">Зарезервировано %1$s</string>
     <string name="runway_14_days">Прогноз · 14 дней</string>
     <string name="runway_30_days">Прогноз · 30 дней</string>
@@ -242,6 +270,7 @@
     <string name="tab_bills">Платежи</string>
     <string name="tab_debts">Долги</string>
     <string name="tab_income">Доходы</string>
+    <string name="tab_loans">Займы</string>
     <string name="tab_runway">Прогноз</string>
     <string name="table_by_account">По счетам</string>
     <string name="table_expenses_by_category">Расходы по категориям</string>
