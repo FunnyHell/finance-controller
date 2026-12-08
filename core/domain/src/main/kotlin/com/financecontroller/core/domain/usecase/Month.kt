@@ -58,9 +58,10 @@ object MonthlySummaryCalculator {
         debts: List<Debt>,
         time: TimeProvider,
     ): MonthlySummary {
-        val categoryById = categories.associateBy { it.id }
-        val expenses = transactions.filter { it.type == TransactionType.EXPENSE }
-        val income = transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
+        val categoryById = CreditCards.withRepayment(categories).associateBy { it.id }
+        val counted = CreditCards.forStatistics(transactions, accounts)
+        val expenses = counted.filter { it.type == TransactionType.EXPENSE }
+        val income = counted.filter { it.type == TransactionType.INCOME }.sumOf { it.amountMinor }
 
         fun bucketOf(tx: Transaction): Bucket = tx.categoryId?.let { categoryById[it]?.bucket } ?: Bucket.VARIABLE
 
@@ -87,7 +88,7 @@ object MonthlySummaryCalculator {
         )
 
         val dailyNet = HashMap<LocalDate, Long>()
-        transactions.forEach { tx ->
+        counted.forEach { tx ->
             val date = Instant.ofEpochMilli(tx.timestamp).atZone(time.zone()).toLocalDate()
             val signed = if (tx.type == TransactionType.INCOME) tx.amountMinor else -tx.amountMinor
             dailyNet[date] = (dailyNet[date] ?: 0) + signed
@@ -104,7 +105,7 @@ object MonthlySummaryCalculator {
             categoryTotals = totals,
             allocation = allocation,
             dailyNet = dailyNet,
-            graph = SankeyGraphBuilder.build(transactions, accounts, categories),
+            graph = SankeyGraphBuilder.build(counted, accounts, CreditCards.withRepayment(categories)),
         )
     }
 

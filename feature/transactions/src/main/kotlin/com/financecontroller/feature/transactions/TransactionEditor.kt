@@ -111,16 +111,18 @@ fun TransactionEditorDialog(
     var accountId by remember(original.id) { mutableStateOf(original.accountId) }
     var categoryId by remember(original.id) { mutableStateOf(original.categoryId) }
     var impulse by remember(original.id) { mutableStateOf(original.isImpulse) }
+    var transferTo by remember(original.id) { mutableStateOf(original.transferAccountId) }
     var date by remember(original.id) { mutableStateOf(originalDateTime.toLocalDate()) }
 
     val isIncome = type == TransactionType.INCOME
-    val visibleCategories = state.categories.filter { (it.bucket == Bucket.INCOME) == isIncome }
+    val isTransfer = type == TransactionType.TRANSFER
+    val visibleCategories = if (isTransfer) emptyList() else state.categories.filter { (it.bucket == Bucket.INCOME) == isIncome }
 
     FormDialog(
         title = stringResource(Res.string.edit_transaction),
         fields = listOf(amount, merchant, note),
         onDismiss = onDismiss,
-        confirmEnabled = (amount.money ?: 0) > 0,
+        confirmEnabled = (amount.money ?: 0) > 0 && (!isTransfer || (transferTo != null && transferTo != accountId)),
         onDelete = {
             viewModel.onIntent(TransactionEditorIntent.Delete(original.id))
             onDismiss()
@@ -140,7 +142,8 @@ fun TransactionEditorDialog(
                         accountId = accountId,
                         categoryId = category?.id,
                         incomeSource = if (isIncome) category?.name ?: original.incomeSource else null,
-                        isImpulse = impulse && !isIncome,
+                        isImpulse = impulse && type == TransactionType.EXPENSE,
+                        transferAccountId = transferTo.takeIf { isTransfer },
                         merchant = merchant.text,
                         note = note.text,
                         timestamp = timestamp,
@@ -151,19 +154,32 @@ fun TransactionEditorDialog(
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelectableChip(stringResource(Res.string.type_expense), !isIncome, {
-                if (isIncome) categoryId = null
+            SelectableChip(stringResource(Res.string.type_expense), type == TransactionType.EXPENSE, {
+                if (type != TransactionType.EXPENSE) categoryId = null
                 type = TransactionType.EXPENSE
             })
             SelectableChip(stringResource(Res.string.type_income), isIncome, {
                 if (!isIncome) categoryId = null
                 type = TransactionType.INCOME
             }, selectedColor = OneUi.Positive)
+            if (state.accounts.size > 1) {
+                SelectableChip(stringResource(Res.string.type_transfer), isTransfer, {
+                    categoryId = null
+                    type = TransactionType.TRANSFER
+                    if (transferTo == null || transferTo == accountId) transferTo = state.accounts.firstOrNull { it.id != accountId }?.id
+                }, selectedColor = OneUi.Warning)
+            }
         }
         DateChip(stringResource(Res.string.field_date), date) { picked -> date = picked.coerceAtMost(LocalDate.now(zone).plusYears(1)) }
-        ChoiceRow(stringResource(Res.string.field_account), state.accounts.map { it.id }, accountId, { id ->
+        ChoiceRow(stringResource(if (isTransfer) Res.string.transfer_from else Res.string.field_account), state.accounts.map { it.id }, accountId, { id ->
             state.accounts.firstOrNull { it.id == id }?.name.orEmpty()
         }) { accountId = it }
+        if (isTransfer) {
+            val targets = state.accounts.filter { it.id != accountId }
+            ChoiceRow<String?>(stringResource(Res.string.transfer_to), targets.map { it.id }, transferTo, { id ->
+                targets.firstOrNull { it.id == id }?.name.orEmpty()
+            }) { transferTo = it }
+        }
         if (visibleCategories.isNotEmpty()) {
             Text(stringResource(Res.string.field_category), style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
             Row(
@@ -180,7 +196,7 @@ fun TransactionEditorDialog(
                 }
             }
         }
-        if (!isIncome) {
+        if (type == TransactionType.EXPENSE) {
             SwitchRow(
                 title = stringResource(Res.string.impulse_switch),
                 checked = impulse,

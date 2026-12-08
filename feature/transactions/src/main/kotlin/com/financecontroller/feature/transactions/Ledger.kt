@@ -55,6 +55,7 @@ import com.financecontroller.core.domain.model.TransactionType
 import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.core.domain.usecase.ObserveMonthlySummaryUseCase
 import com.financecontroller.core.domain.repository.SettingsRepository
+import com.financecontroller.core.domain.usecase.CreditCards
 import com.financecontroller.core.domain.util.DomainText
 import com.financecontroller.core.domain.util.Money
 import com.financecontroller.core.domain.util.TimeProvider
@@ -77,9 +78,10 @@ enum class LedgerFilter {
     fun matches(transaction: Transaction, categories: Map<String, Category>): Boolean {
         val bucket = transaction.categoryId?.let { categories[it]?.bucket } ?: Bucket.VARIABLE
         val expense = transaction.type == TransactionType.EXPENSE
+        if (transaction.type == TransactionType.TRANSFER) return this == ALL
         return when (this) {
             ALL -> true
-            INCOME -> !expense
+            INCOME -> transaction.type == TransactionType.INCOME
             IMPULSE -> expense && transaction.isImpulse
             FIXED -> expense && !transaction.isImpulse && bucket == Bucket.FIXED
             DEBT -> expense && !transaction.isImpulse && bucket == Bucket.DEBT
@@ -110,6 +112,8 @@ fun Transaction.toUi(
 ): TransactionUi {
     val category = categoryId?.let { categories[it] }
     val income = type == TransactionType.INCOME
+    if (type == TransactionType.TRANSFER) return transferUi(accounts, currency, zone)
+    val onCredit = CreditCards.isCreditPurchase(this, accounts)
     val title = when {
         merchant.isNotBlank() -> merchant
         income -> category?.name ?: incomeSource ?: DomainText.income
@@ -122,6 +126,7 @@ fun Transaction.toUi(
         accounts[accountId]?.name,
         category?.name?.takeIf { it != title },
         note.takeIf { it.isNotBlank() && it != title },
+        DomainText.onCredit.takeIf { onCredit },
         DomainText.autoTag.takeIf { source == TransactionSource.NOTIFICATION },
     )
     return TransactionUi(
@@ -137,6 +142,22 @@ fun Transaction.toUi(
             category != null -> Color(category.colorArgb)
             else -> OneUi.OnSurfaceDim
         },
+    )
+}
+
+private fun Transaction.transferUi(accounts: Map<String, Account>, currency: String, zone: ZoneId): TransactionUi {
+    val repayment = CreditCards.isRepayment(this, accounts)
+    val route = (accounts[accountId]?.name ?: DomainText.account) + " → " + (accounts[transferAccountId]?.name ?: DomainText.account)
+    val date = Instant.ofEpochMilli(timestamp).atZone(zone).format(ROW_DATE)
+    return TransactionUi(
+        id = id,
+        title = merchant.ifBlank { if (repayment) DomainText.creditRepayment else DomainText.transfer },
+        subtitle = listOfNotNull(date, route, note.takeIf { it.isNotBlank() }).joinToString(" · "),
+        // A repayment is spending; any other transfer just moves money.
+        amountText = (if (repayment) "−" else "⇄ ") + Money.format(amountMinor, currency),
+        isIncome = false,
+        isImpulse = false,
+        color = if (repayment) OneUi.Negative else OneUi.Accent,
     )
 }
 
@@ -208,7 +229,9 @@ class LedgerViewModel @Inject constructor(
                 val categories = summary.categories.associateBy { it.id }
                 val accounts = summary.accounts.associateBy { it.id }
                 val visible = summary.transactions.filter { activeFilter.matches(it, categories) }
-                val total = visible.sumOf { if (it.type == TransactionType.INCOME) it.amountMinor else -it.amountMinor }
+                // Totals follow the statistics: purchases on credit and plain transfers are not spending.
+                val total = CreditCards.forStatistics(visible, summary.accounts)
+                    .sumOf { if (it.type == TransactionType.INCOME) it.amountMinor else -it.amountMinor }
                 LedgerState(
                     month = summary.month,
                     filter = activeFilter,

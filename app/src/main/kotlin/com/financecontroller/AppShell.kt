@@ -71,6 +71,7 @@ import com.financecontroller.feature.sankey.SankeyScreen
 import com.financecontroller.feature.transactions.LedgerFilter
 import com.financecontroller.feature.transactions.LedgerScreen
 import com.financecontroller.feature.transactions.QuickEntryContent
+import com.financecontroller.feature.transactions.QuickEntryRequest
 
 private enum class Destination(val label: Int, val icon: ImageVector) {
     HOME(Res.string.nav_home, Icons.Filled.Home),
@@ -95,11 +96,12 @@ private enum class DetailTab(val label: Int) {
 @Composable
 fun AppShell(widthClass: WindowWidthSizeClass, ledgerFilter: LedgerFilter?, onCloseLedger: () -> Unit) {
     var destinationName by rememberSaveable { mutableStateOf(Destination.HOME.name) }
-    var quickEntryType by rememberSaveable { mutableStateOf<String?>(null) }
+    var quickEntry by remember { mutableStateOf<QuickEntryRequest?>(null) }
     val destination = Destination.valueOf(destinationName)
     val expanded = widthClass == WindowWidthSizeClass.Expanded
     val compact = widthClass == WindowWidthSizeClass.Compact
-    val openQuickEntry: (TransactionType) -> Unit = { quickEntryType = it.name }
+    val openQuickEntry: (TransactionType) -> Unit = { quickEntry = QuickEntryRequest(it) }
+    val openRequest: (QuickEntryRequest) -> Unit = { quickEntry = it }
 
     Surface(modifier = Modifier.fillMaxSize(), color = OneUi.Black, contentColor = OneUi.OnSurface) {
         Box(Modifier.fillMaxSize()) {
@@ -109,7 +111,7 @@ fun AppShell(widthClass: WindowWidthSizeClass, ledgerFilter: LedgerFilter?, onCl
             } else if (compact) {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        SinglePane(destination, openQuickEntry)
+                        SinglePane(destination, openQuickEntry, openRequest)
                     }
                     BottomBar(destination) { destinationName = it.name }
                 }
@@ -124,12 +126,12 @@ fun AppShell(widthClass: WindowWidthSizeClass, ledgerFilter: LedgerFilter?, onCl
                         if (expanded && destination in MASTER_DETAIL) {
                             MasterDetail(openQuickEntry)
                         } else {
-                            SinglePane(destination, openQuickEntry)
+                            SinglePane(destination, openQuickEntry, openRequest)
                         }
                     }
                 }
             }
-            QuickEntrySheet(typeName = quickEntryType, onDismiss = { quickEntryType = null })
+            QuickEntrySheet(request = quickEntry, onDismiss = { quickEntry = null })
         }
     }
 }
@@ -139,12 +141,12 @@ fun AppShell(widthClass: WindowWidthSizeClass, ledgerFilter: LedgerFilter?, onCl
  * respects the system bar and taskbar insets of the host window on phones and tablets alike.
  */
 @Composable
-private fun BoxScope.QuickEntrySheet(typeName: String?, onDismiss: () -> Unit) {
-    val visible = typeName != null
-    var lastType by remember { mutableStateOf(TransactionType.EXPENSE) }
-    val requested = typeName?.let(TransactionType::valueOf)
-    if (requested != null) SideEffect { lastType = requested }
-    val type = requested ?: lastType
+private fun BoxScope.QuickEntrySheet(request: QuickEntryRequest?, onDismiss: () -> Unit) {
+    val visible = request != null
+    // Keeps the content while the sheet slides out.
+    var last by remember { mutableStateOf(QuickEntryRequest(TransactionType.EXPENSE)) }
+    if (request != null) SideEffect { last = request }
+    val shown = request ?: last
 
     BackHandler(enabled = visible, onBack = onDismiss)
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
@@ -171,16 +173,22 @@ private fun BoxScope.QuickEntrySheet(typeName: String?, onDismiss: () -> Unit) {
                 color = OneUi.Background,
                 contentPadding = PaddingValues(vertical = 10.dp),
             ) {
-                QuickEntryContent(initialType = type, source = TransactionSource.MANUAL, onSaved = onDismiss)
+                QuickEntryContent(
+                    initialType = shown.type,
+                    source = TransactionSource.MANUAL,
+                    onSaved = onDismiss,
+                    presetAmountMinor = shown.amountMinor,
+                    presetTransferToAccountId = shown.transferToAccountId,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SinglePane(destination: Destination, onQuickEntry: (TransactionType) -> Unit) {
+private fun SinglePane(destination: Destination, onQuickEntry: (TransactionType) -> Unit, onRequest: (QuickEntryRequest) -> Unit) {
     when (destination) {
-        Destination.HOME -> HomeScreen(onQuickEntry = onQuickEntry)
+        Destination.HOME -> HomeScreen(onQuickEntry = onQuickEntry, onRequest = onRequest)
         Destination.CALENDAR -> CalendarPane(onQuickEntry = onQuickEntry, modifier = Modifier.statusBarsPadding())
         Destination.FLOW -> SankeyScreen(Modifier.statusBarsPadding())
         Destination.PLAN -> PlanScreen()

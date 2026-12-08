@@ -74,9 +74,14 @@ object MarkdownExporter {
         val accountById = summary.accounts.associateBy { it.id }
         summary.transactions.sortedBy { it.timestamp }.forEach { tx ->
             val date = Instant.ofEpochMilli(tx.timestamp).atZone(zone).toLocalDate().format(dateFormat)
-            val type = if (tx.type == TransactionType.INCOME) "income" else "expense"
+            val type = when (tx.type) {
+                TransactionType.INCOME -> "income"
+                TransactionType.EXPENSE -> "expense"
+                TransactionType.TRANSFER -> "transfer"
+            }
             val category = tx.categoryId?.let { categoryById[it]?.name } ?: tx.incomeSource ?: ""
-            val account = accountById[tx.accountId]?.name ?: ""
+            val account = accountById[tx.accountId]?.name.orEmpty() +
+                (tx.transferAccountId?.let { " → " + accountById[it]?.name.orEmpty() } ?: "")
             val note = listOf(tx.merchant, tx.note).filter { it.isNotBlank() }.joinToString(" · ")
             sb.appendLine("| $date | $type | ${Money.plain(tx.amountMinor)} | ${cell(category)} | ${cell(account)} | ${if (tx.isImpulse) "x" else ""} | ${cell(note)} |")
         }

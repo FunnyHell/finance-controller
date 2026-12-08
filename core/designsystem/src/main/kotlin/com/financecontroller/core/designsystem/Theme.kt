@@ -28,6 +28,8 @@ object OneUi {
     val Background = Color(0xFF0B0C0E)
     val Surface = Color(0xFF18191D)
     val SurfaceHigh = Color(0xFF22242A)
+    /** The lifted panel under the entry buttons on Home: a shade above the black background. */
+    val Sheet = Color(0xFF111216)
     val Outline = Color(0xFF2C2F36)
     val Accent = Color(0xFF2D7BFF)
     val OnSurface = Color(0xFFF2F3F5)

@@ -59,7 +59,8 @@ object SankeyGraphBuilder {
             flows[key] = (flows[key] ?: 0) + value
         }
 
-        transactions.forEach { tx ->
+        // Transfers move money between own accounts and are neither income nor spending.
+        transactions.filter { it.type != TransactionType.TRANSFER }.forEach { tx ->
             val accountLabel = accountById[tx.accountId]?.name ?: DomainText.account
             val accountNode = node("acc:${tx.accountId}", accountLabel, 1, COLOR_ACCOUNT)
             if (tx.type == TransactionType.INCOME) {

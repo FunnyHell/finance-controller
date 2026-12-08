@@ -1,6 +1,11 @@
 package com.financecontroller.core.domain.model
 
-enum class AccountType(val label: String) { CARD("Card"), CASH("Cash"), SAVINGS("Savings") }
+enum class AccountType(val label: String) {
+    CARD("Card"), CASH("Cash"), SAVINGS("Savings"),
+
+    /** A credit card: its balance below zero is debt to pay back; the limit tops it up to what can be spent. */
+    CREDIT("Credit card"),
+}
 
 enum class Bucket(val label: String) {
     FIXED("Fixed"), DEBT("Debt"), VARIABLE("Variable"), SAVINGS("Savings"),
@@ -9,7 +14,12 @@ enum class Bucket(val label: String) {
     INCOME("Income"),
 }
 
-enum class TransactionType { INCOME, EXPENSE }
+enum class TransactionType {
+    INCOME, EXPENSE,
+
+    /** Money moved from [Transaction.accountId] to [Transaction.transferAccountId]; neither income nor spending. */
+    TRANSFER,
+}
 
 enum class TransactionSource { MANUAL, WIDGET, NOTIFICATION, BILL }
 
@@ -25,8 +35,22 @@ data class Account(
     val cardDigits: String? = null,
     /** Banking app whose notifications go to this account when no card digits match. */
     val bankPackage: String? = null,
+    /** Credit limit of a [AccountType.CREDIT] account. */
+    val creditLimitMinor: Long? = null,
+    /** An emoji, or "img:<file>" for a picture stored on this device. */
+    val icon: String? = null,
+    val colorArgb: Long? = null,
 ) {
-    val isLiquid: Boolean get() = type != AccountType.SAVINGS
+    /** Own money that counts for daily spending. Credit card debt is reserved separately, see CreditCards. */
+    val isLiquid: Boolean get() = type == AccountType.CARD || type == AccountType.CASH
+
+    val isCredit: Boolean get() = type == AccountType.CREDIT
+
+    /** What the bank app shows as available: the own balance plus the credit limit. */
+    val availableMinor: Long get() = balanceMinor + if (isCredit) creditLimitMinor ?: 0 else 0
+
+    /** Debt on a credit card: everything spent beyond its own money. */
+    val debtMinor: Long get() = if (isCredit) (-balanceMinor).coerceAtLeast(0) else 0
 
     /** Four-digit card endings listed in [cardDigits]. */
     val cardEndings: Set<String>
@@ -54,6 +78,8 @@ data class Transaction(
     val source: TransactionSource = TransactionSource.MANUAL,
     val incomeSource: String? = null,
     val obligationId: String? = null,
+    /** Receiving account of a [TransactionType.TRANSFER]. */
+    val transferAccountId: String? = null,
 )
 
 data class Obligation(

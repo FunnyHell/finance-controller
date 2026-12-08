@@ -39,12 +39,14 @@ object SafeToSpendCalculator {
         obligations: List<Obligation>,
         nextIncomeDate: LocalDate?,
         discretionarySpentTodayMinor: Long,
+        /** Reserved on top of the bills, such as credit card debt. */
+        extraCommittedMinor: Long = 0,
     ): SafeToSpendResult {
         val incomeDate = nextIncomeDate?.takeIf { it.isAfter(today) } ?: today.plusDays(DEFAULT_HORIZON_DAYS)
         val days = ChronoUnit.DAYS.between(today, incomeDate).toInt().coerceAtLeast(1)
         val committed = obligations.sumOf { obligation ->
             Schedule.obligationOccurrences(obligation, today, incomeDate).size * obligation.amountMinor
-        }
+        } + extraCommittedMinor.coerceAtLeast(0)
         val freeNow = liquidBalanceMinor - committed
         val startOfDayAllowance = Math.floorDiv(freeNow + discretionarySpentTodayMinor, days.toLong())
         val remainingToday = startOfDayAllowance - discretionarySpentTodayMinor

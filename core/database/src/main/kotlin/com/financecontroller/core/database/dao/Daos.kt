@@ -21,6 +21,9 @@ interface AccountDao {
         SELECT a.*, a.openingBalanceMinor + COALESCE((
             SELECT SUM(CASE WHEN t.type = 'INCOME' THEN t.amountMinor ELSE -t.amountMinor END)
             FROM transactions t WHERE t.accountId = a.id AND t.is_deleted = 0
+        ), 0) + COALESCE((
+            SELECT SUM(t.amountMinor)
+            FROM transactions t WHERE t.transferAccountId = a.id AND t.type = 'TRANSFER' AND t.is_deleted = 0
         ), 0) AS balance_minor
         FROM accounts a WHERE a.is_deleted = 0
         """,

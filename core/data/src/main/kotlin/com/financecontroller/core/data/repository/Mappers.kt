@@ -31,10 +31,15 @@ internal fun AccountWithBalance.toDomain() = Account(
     balanceMinor = balanceMinor,
     cardDigits = account.cardDigits,
     bankPackage = account.bankPackage,
+    creditLimitMinor = account.creditLimitMinor,
+    icon = account.icon,
+    colorArgb = account.colorArgb,
 )
 
 internal fun Account.toEntity(hlc: String) =
-    AccountEntity(id, name, type.name, openingBalanceMinor, hlc, cardDigits = cardDigits?.trim()?.ifEmpty { null }, bankPackage = bankPackage)
+    AccountEntity(id, name, type.name, openingBalanceMinor, hlc, cardDigits = cardDigits?.trim()?.ifEmpty { null }, bankPackage = bankPackage,
+        creditLimitMinor = creditLimitMinor?.takeIf { type == AccountType.CREDIT }, icon = icon, colorArgb = colorArgb,
+    )
 
 internal fun CategoryEntity.toDomain() = Category(id, name, enumOr(bucket, Bucket.VARIABLE), colorArgb, sortOrder)
 
@@ -53,6 +58,7 @@ internal fun TransactionEntity.toDomain() = Transaction(
     source = enumOr(source, TransactionSource.MANUAL),
     incomeSource = incomeSource,
     obligationId = obligationId,
+    transferAccountId = transferAccountId,
 )
 
 internal fun Transaction.toEntity(hlc: String) = TransactionEntity(
@@ -68,6 +74,7 @@ internal fun Transaction.toEntity(hlc: String) = TransactionEntity(
     source = source.name,
     incomeSource = incomeSource,
     obligationId = obligationId,
+    transferAccountId = transferAccountId,
     hlc = hlc,
 )
 

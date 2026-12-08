@@ -45,6 +45,13 @@ import com.financecontroller.core.domain.util.Money
  * Quick entry sheet body: amount on top, selectors in the middle, a large keypad at the bottom
  * where the thumb rests. Everything needed to log a purchase fits on one screen without scrolling.
  */
+/** What the quick entry sheet opens with; a transfer can come with its target and amount, e.g. paying a card back. */
+data class QuickEntryRequest(
+    val type: TransactionType,
+    val amountMinor: Long? = null,
+    val transferToAccountId: String? = null,
+)
+
 @Composable
 fun QuickEntryContent(
     initialType: TransactionType,
@@ -54,12 +61,13 @@ fun QuickEntryContent(
     presetAmountMinor: Long? = null,
     presetMerchant: String? = null,
     presetAccountId: String? = null,
+    presetTransferToAccountId: String? = null,
     viewModel: QuickEntryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(initialType, source, presetAmountMinor, presetMerchant, presetAccountId) {
-        viewModel.onIntent(QuickEntryIntent.Start(initialType, source, presetAmountMinor, presetMerchant, presetAccountId))
+    LaunchedEffect(initialType, source, presetAmountMinor, presetMerchant, presetAccountId, presetTransferToAccountId) {
+        viewModel.onIntent(QuickEntryIntent.Start(initialType, source, presetAmountMinor, presetMerchant, presetAccountId, presetTransferToAccountId))
     }
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -73,12 +81,20 @@ fun QuickEntryContent(
 @Composable
 private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent) -> Unit, modifier: Modifier = Modifier) {
     val isExpense = state.type == TransactionType.EXPENSE
-    val accent = if (isExpense) MaterialTheme.colorScheme.primary else OneUi.Positive
+    val isTransfer = state.type == TransactionType.TRANSFER
+    val accent = when (state.type) {
+        TransactionType.EXPENSE -> MaterialTheme.colorScheme.primary
+        TransactionType.INCOME -> OneUi.Positive
+        TransactionType.TRANSFER -> OneUi.Warning
+    }
 
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SelectableChip(stringResource(Res.string.type_expense), isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.EXPENSE)) })
-            SelectableChip(stringResource(Res.string.type_income), !isExpense, { onIntent(QuickEntryIntent.SetType(TransactionType.INCOME)) }, selectedColor = OneUi.Positive)
+            SelectableChip(stringResource(Res.string.type_income), state.type == TransactionType.INCOME, { onIntent(QuickEntryIntent.SetType(TransactionType.INCOME)) }, selectedColor = OneUi.Positive)
+            if (state.accounts.size > 1) {
+                SelectableChip(stringResource(Res.string.type_transfer), isTransfer, { onIntent(QuickEntryIntent.SetType(TransactionType.TRANSFER)) }, selectedColor = OneUi.Warning)
+            }
             Box(Modifier.weight(1f))
             Text(
                 text = stringResource(Res.string.left_today, Money.formatCompact(state.remainingTodayMinor, state.currency)),
@@ -90,22 +106,18 @@ private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent
         AmountDisplay(state, accent)
         VSpace(10.dp)
 
-        // With up to three accounts the chips share the width; more accounts scroll sideways.
-        val fewAccounts = state.accounts.size <= 3
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().then(if (fewAccounts) Modifier else Modifier.horizontalScroll(rememberScrollState())),
-        ) {
-            state.accounts.forEach { account ->
-                SelectableChip(
-                    text = account.name,
-                    selected = account.id == state.selectedAccountId,
-                    onClick = { onIntent(QuickEntryIntent.SelectAccount(account.id)) },
-                    modifier = if (fewAccounts) Modifier.weight(1f) else Modifier,
-                )
-            }
+        if (isTransfer) {
+            Text(stringResource(Res.string.transfer_from), style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
         }
+        AccountChips(state.accounts, state.selectedAccountId) { onIntent(QuickEntryIntent.SelectAccount(it)) }
         VSpace(8.dp)
+        if (isTransfer) {
+            Text(stringResource(Res.string.transfer_to), style = MaterialTheme.typography.labelMedium, color = OneUi.OnSurfaceDim)
+            AccountChips(state.accounts.filter { it.id != state.selectedAccountId }, state.transferToAccountId, OneUi.Warning) {
+                onIntent(QuickEntryIntent.SelectTransferTarget(it))
+            }
+            VSpace(8.dp)
+        }
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -133,6 +145,26 @@ private fun QuickEntryLayout(state: QuickEntryState, onIntent: (QuickEntryIntent
         }
         VSpace(10.dp)
         Keypad(canSave = state.canSave, accent = accent, onIntent = onIntent)
+    }
+}
+
+@Composable
+private fun AccountChips(accounts: List<com.financecontroller.core.domain.model.Account>, selectedId: String?, color: Color = MaterialTheme.colorScheme.primary, onSelect: (String) -> Unit) {
+    // With up to three accounts the chips share the width; more accounts scroll sideways.
+    val few = accounts.size <= 3
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().then(if (few) Modifier else Modifier.horizontalScroll(rememberScrollState())),
+    ) {
+        accounts.forEach { account ->
+            SelectableChip(
+                text = (account.icon?.takeIf { !it.startsWith("img:") }?.let { "$it " } ?: "") + account.name,
+                selected = account.id == selectedId,
+                onClick = { onSelect(account.id) },
+                modifier = if (few) Modifier.weight(1f) else Modifier,
+                selectedColor = color,
+            )
+        }
     }
 }
 

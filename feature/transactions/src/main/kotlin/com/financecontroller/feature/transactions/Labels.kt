@@ -39,6 +39,7 @@ fun AccountType.title(): String = stringResource(
         AccountType.CARD -> Res.string.account_card
         AccountType.CASH -> Res.string.account_cash
         AccountType.SAVINGS -> Res.string.account_savings
+        AccountType.CREDIT -> Res.string.account_credit
     },
 )
 
@@ -71,6 +72,9 @@ fun installDomainText(context: Context) {
     DomainText.account = context.getString(Res.string.field_account)
     DomainText.income = context.getString(Res.string.type_income)
     DomainText.autoTag = context.getString(Res.string.auto_tag)
+    DomainText.creditRepayment = context.getString(Res.string.credit_repayment)
+    DomainText.transfer = context.getString(Res.string.type_transfer)
+    DomainText.onCredit = context.getString(Res.string.on_credit)
     DomainText.buckets = Bucket.entries.associateWith { context.getString(it.titleRes()) }
 }
 

@@ -12,6 +12,7 @@ import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.AnnotationRepository
 import com.financecontroller.core.domain.repository.CategoryRepository
 import com.financecontroller.core.domain.repository.SettingsRepository
+import com.financecontroller.core.domain.usecase.CreditCards
 import com.financecontroller.core.domain.usecase.FlowReport
 import com.financecontroller.core.domain.usecase.FlowReportCalculator
 import com.financecontroller.core.domain.usecase.ObserveFlowReportUseCase
@@ -156,7 +157,7 @@ class SankeyViewModel @Inject constructor(
         else "sankey:${period.kind.name.lowercase()}:${period.start}..${period.endInclusive}"
 
     private fun buildBreakdown(report: FlowReport, categoryList: List<Category>, currency: String): Map<String, List<String>> {
-        val categories = categoryList.associateBy { it.id }
+        val categories = CreditCards.withRepayment(categoryList).associateBy { it.id }
         val groups = HashMap<String, MutableList<Pair<String, Long>>>()
         fun add(nodeId: String, label: String, amount: Long) {
             groups.getOrPut(nodeId) { ArrayList() }.add(label to amount)

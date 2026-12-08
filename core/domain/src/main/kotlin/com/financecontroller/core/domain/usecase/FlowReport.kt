@@ -114,8 +114,9 @@ object FlowReportCalculator {
         accountIds: Set<String>,
         zone: ZoneId,
     ): FlowReport {
-        val categoryById = categories.associateBy { it.id }
-        val visible = transactions
+        val allCategories = CreditCards.withRepayment(categories)
+        val categoryById = allCategories.associateBy { it.id }
+        val visible = CreditCards.forStatistics(transactions, accounts)
             .filter { accountIds.isEmpty() || it.accountId in accountIds }
             .sortedByDescending { it.timestamp }
         val expenses = visible.filter { it.type == TransactionType.EXPENSE }
@@ -187,7 +188,7 @@ object FlowReportCalculator {
             accountRows = accountRows,
             sliceUnit = unit,
             slices = slices,
-            graph = SankeyGraphBuilder.build(visible, accounts, categories),
+            graph = SankeyGraphBuilder.build(visible, accounts, allCategories),
         )
     }
 

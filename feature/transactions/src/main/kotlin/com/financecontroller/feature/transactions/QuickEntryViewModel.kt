@@ -26,6 +26,8 @@ data class QuickEntryState(
     val categories: List<Category> = emptyList(),
     val selectedAccountId: String? = null,
     val selectedCategoryId: String? = null,
+    /** Receiving account of a transfer. */
+    val transferToAccountId: String? = null,
     val isImpulse: Boolean = false,
     val note: String = "",
     val merchant: String = "",
@@ -39,7 +41,21 @@ data class QuickEntryState(
 ) {
     /** Null while the expression is empty or incomplete. */
     val amountMinor: Long? get() = ExpressionEvaluator.evaluateToMinor(expression)?.takeIf { it > 0 }
-    val canSave: Boolean get() = amountMinor != null && selectedAccountId != null && !saving
+    val canSave: Boolean
+        get() = amountMinor != null && selectedAccountId != null && !saving &&
+            (type != TransactionType.TRANSFER || (transferToAccountId != null && transferToAccountId != selectedAccountId))
+
+    /**
+     * Where a transfer goes unless chosen: a credit card with debt when paying from own money,
+     * since paying a card back is the most common transfer, else the first other account.
+     */
+    fun defaultTransferTarget(fromId: String?): String? {
+        val others = accounts.filter { it.id != fromId }
+        val from = accounts.firstOrNull { it.id == fromId }
+        return others.firstOrNull { it.isCredit && it.debtMinor > 0 && from?.isCredit != true }?.id
+            ?: others.firstOrNull { it.isLiquid }?.id
+            ?: others.firstOrNull()?.id
+    }
 
     /** Default account for an entry of [entryType]: the income account for income, else the general one. */
     fun defaultFor(entryType: TransactionType): String? {
@@ -50,9 +66,10 @@ data class QuickEntryState(
             ?: accounts.firstOrNull()?.id
     }
 
-    /** Categories that fit the current type: income categories for income, everything else for expenses. */
+    /** Categories that fit the current type: income categories for income, everything else for expenses; none for transfers. */
     val visibleCategories: List<Category>
-        get() = categories.filter { (it.bucket == Bucket.INCOME) == (type == TransactionType.INCOME) }
+        get() = if (type == TransactionType.TRANSFER) emptyList()
+        else categories.filter { (it.bucket == Bucket.INCOME) == (type == TransactionType.INCOME) }
 }
 
 sealed interface QuickEntryIntent {
@@ -62,6 +79,7 @@ sealed interface QuickEntryIntent {
         val presetAmountMinor: Long? = null,
         val presetMerchant: String? = null,
         val presetAccountId: String? = null,
+        val presetTransferToAccountId: String? = null,
     ) : QuickEntryIntent
     data class Key(val symbol: Char) : QuickEntryIntent
     data object Backspace : QuickEntryIntent
@@ -69,6 +87,7 @@ sealed interface QuickEntryIntent {
     data class SetType(val type: TransactionType) : QuickEntryIntent
     data class SelectAccount(val id: String) : QuickEntryIntent
     data class SelectCategory(val id: String) : QuickEntryIntent
+    data class SelectTransferTarget(val id: String) : QuickEntryIntent
     data class SetImpulse(val value: Boolean) : QuickEntryIntent
     data object Save : QuickEntryIntent
 }
@@ -122,7 +141,14 @@ class QuickEntryViewModel @Inject constructor(
                     saving = false,
                     accountChosen = intent.presetAccountId != null,
                 ).let { next ->
-                    next.copy(selectedAccountId = intent.presetAccountId?.takeIf { id -> next.accounts.any { it.id == id } } ?: next.defaultFor(intent.type))
+                    val from = intent.presetAccountId?.takeIf { id -> next.accounts.any { it.id == id } } ?: next.defaultFor(intent.type)
+                    // Paying a card back must not start from that same card.
+                    val to = intent.presetTransferToAccountId
+                    val safeFrom = if (to != null && from == to) next.accounts.firstOrNull { it.isLiquid && it.id != to }?.id else from
+                    next.copy(
+                        selectedAccountId = safeFrom,
+                        transferToAccountId = if (intent.type == TransactionType.TRANSFER) to ?: next.defaultTransferTarget(safeFrom) else null,
+                    )
                 }
             }
             is QuickEntryIntent.Key -> setState { copy(expression = appendKey(expression, intent.symbol)) }
@@ -134,13 +160,26 @@ class QuickEntryViewModel @Inject constructor(
                     isImpulse = isImpulse && intent.type == TransactionType.EXPENSE,
                     selectedCategoryId = selectedCategoryId.takeIf { intent.type == type },
                     selectedAccountId = if (accountChosen) selectedAccountId else defaultFor(intent.type),
+                ).let { next ->
+                    if (intent.type == TransactionType.TRANSFER && (next.transferToAccountId == null || next.transferToAccountId == next.selectedAccountId)) {
+                        next.copy(transferToAccountId = next.defaultTransferTarget(next.selectedAccountId))
+                    } else {
+                        next
+                    }
+                }
+            }
+            is QuickEntryIntent.SelectAccount -> setState {
+                copy(
+                    selectedAccountId = intent.id,
+                    accountChosen = true,
+                    transferToAccountId = if (transferToAccountId == intent.id) defaultTransferTarget(intent.id) else transferToAccountId,
                 )
             }
-            is QuickEntryIntent.SelectAccount -> setState { copy(selectedAccountId = intent.id, accountChosen = true) }
             is QuickEntryIntent.SelectCategory -> setState {
                 copy(selectedCategoryId = if (selectedCategoryId == intent.id) null else intent.id)
             }
             is QuickEntryIntent.SetImpulse -> setState { copy(isImpulse = intent.value) }
+            is QuickEntryIntent.SelectTransferTarget -> setState { copy(transferToAccountId = intent.id) }
             QuickEntryIntent.Save -> save()
         }
     }
@@ -162,6 +201,7 @@ class QuickEntryViewModel @Inject constructor(
                 merchant = snapshot.merchant,
                 source = snapshot.source,
                 incomeSource = category?.name?.takeIf { snapshot.type == TransactionType.INCOME },
+                transferAccountId = snapshot.transferToAccountId.takeIf { snapshot.type == TransactionType.TRANSFER },
             )
             setState { copy(saving = false, expression = if (stored != null) "" else expression, isImpulse = false, selectedCategoryId = null, merchant = "") }
             if (stored != null) emit(QuickEntryEffect.Saved)

@@ -52,8 +52,10 @@ class AddTransactionUseCase @Inject constructor(
         source: TransactionSource = TransactionSource.MANUAL,
         incomeSource: String? = null,
         timestamp: Long? = null,
+        transferAccountId: String? = null,
     ): Transaction? {
         if (amountMinor <= 0) return null
+        if (type == TransactionType.TRANSFER && (transferAccountId == null || transferAccountId == accountId)) return null
         val account = resolveAccount(accountId, type) ?: return null
         val transaction = Transaction(
             id = UUID.randomUUID().toString(),
@@ -67,6 +69,7 @@ class AddTransactionUseCase @Inject constructor(
             isImpulse = isImpulse && type == TransactionType.EXPENSE,
             source = source,
             incomeSource = incomeSource,
+            transferAccountId = transferAccountId.takeIf { type == TransactionType.TRANSFER },
         )
         transactions.upsert(transaction)
         return transaction

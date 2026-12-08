@@ -71,14 +71,19 @@ object SnapshotCalculator {
         todayTransactions: List<Transaction>,
         settings: AppSettings,
     ): FinanceSnapshot {
-        val liquidIds = accounts.filter { it.isLiquid }.map { it.id }.toSet()
-        val liquid = accounts.filter { it.isLiquid }.sumOf { it.balanceMinor }
+        // Own money: cards and cash, plus any overpayment sitting on a credit card.
+        val liquid = accounts.filter { it.isLiquid }.sumOf { it.balanceMinor } +
+            accounts.filter { it.isCredit }.sumOf { it.balanceMinor.coerceAtLeast(0) }
+        // Credit card debt has to be paid back from that money, so it is reserved like a bill.
+        val creditDebt = CreditCards.totalDebt(accounts)
+        val spendingIds = accounts.filter { it.isLiquid || it.isCredit }.map { it.id }.toSet()
+        // A purchase on credit uses up today's allowance as well; transfers and repayments do not.
         val spentToday = todayTransactions
-            .filter { it.type == TransactionType.EXPENSE && it.obligationId == null && it.accountId in liquidIds }
+            .filter { it.type == TransactionType.EXPENSE && it.obligationId == null && it.accountId in spendingIds }
             .sumOf { it.amountMinor }
         val nextIncome = Schedule.nextIncomeDate(today, incomes)
-        val safe = SafeToSpendCalculator.calculate(today, liquid, obligations, nextIncome, spentToday)
-        val runway = RunwayEngine.project(today, liquid, obligations, incomes, settings.safetyBufferMinor)
+        val safe = SafeToSpendCalculator.calculate(today, liquid, obligations, nextIncome, spentToday, creditDebt)
+        val runway = RunwayEngine.project(today, liquid - creditDebt, obligations, incomes, settings.safetyBufferMinor)
         val agendaEnd = today.plusDays(AGENDA_DAYS)
         val agenda = obligations.flatMap { obligation ->
             val firstDue = LocalDate.ofEpochDay(obligation.dueEpochDay)

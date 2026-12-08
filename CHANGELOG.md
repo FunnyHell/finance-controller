@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+
+- Credit cards: an account type with a credit limit. Enter what the bank shows as available; anything below the
+  limit is debt. Purchases on credit are kept with their categories but count as borrowing; paying the card back
+  is the spending (group "Debt"). Debt is reserved from the daily allowance.
+- Transfers between accounts (quick entry, editor); a transfer to a credit card is its repayment.
+- Home: under the entry buttons an arrow and the total on accounts; pull the list down to see every account,
+  with "Pay off" for credit card debt. The area below is a lifted panel.
+- Account icons: emoji, colour or a picture from the gallery.
+
 ## 1.2.0
 
 - Money flow: choose the period (week, month, quarter, year or any dates) and step through it with ‹ ›.

@@ -15,7 +15,10 @@ No account, no server, no analytics. [Русская версия](README.ru.md)
 - **30-day runway** with cash-gap warnings, a monthly calendar (phone and tablet), a debt payoff planner (avalanche or snowball).
 - **Money flow** for any period and any set of accounts, as a Sankey graph, a table or charts; a monthly audit with Markdown export.
 - **Bank notifications** are parsed on the device to suggest records in one tap.
-- **Several accounts**: cards, cash, savings; notifications land on the right card by its last digits or banking app.
+- **Several accounts**: cards, cash, savings and credit cards with icons or pictures; transfers between them;
+  notifications land on the right card by its last digits or banking app. Pull Home down to see every balance.
+- **Credit cards**: debt below the limit is reserved from the daily allowance; purchases on credit are borrowing,
+  paying the card back is the spending.
 - **Widgets** with their own light, dark or system background and opacity (long press a widget › Settings).
 - **Notes** over the money flow and the audit, with a finger or the S Pen (hold the pen button to erase).
 - English and Russian; any currency symbol.

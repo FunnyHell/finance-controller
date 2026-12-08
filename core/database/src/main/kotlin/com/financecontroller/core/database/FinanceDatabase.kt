@@ -30,7 +30,7 @@ import com.financecontroller.core.database.entity.TransactionEntity
         DebtEntity::class,
         AnnotationEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -106,6 +106,16 @@ internal class SeedData(private val context: Context) : RoomDatabase.Callback() 
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS students")
                 insertCategories(db, context, INCOME_CATEGORIES)
+            }
+        }
+
+        /** Version 5 adds credit cards, account icons and transfers between accounts. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN creditLimitMinor INTEGER")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN icon TEXT")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN colorArgb INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN transferAccountId TEXT")
             }
         }
 

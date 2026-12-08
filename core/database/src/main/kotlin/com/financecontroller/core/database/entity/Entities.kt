@@ -27,6 +27,9 @@ data class AccountEntity(
     @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
     val cardDigits: String? = null,
     val bankPackage: String? = null,
+    val creditLimitMinor: Long? = null,
+    val icon: String? = null,
+    val colorArgb: Long? = null,
 ) : SyncedEntity
 
 @Serializable
@@ -58,6 +61,7 @@ data class TransactionEntity(
     val obligationId: String? = null,
     override val hlc: String,
     @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
+    val transferAccountId: String? = null,
 ) : SyncedEntity
 
 @Serializable

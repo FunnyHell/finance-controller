@@ -37,7 +37,8 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-class FormField(val label: String, initial: String = "", val keyboard: KeyboardType = KeyboardType.Text) {
+class FormField(label: String, initial: String = "", val keyboard: KeyboardType = KeyboardType.Text) {
+    var label by mutableStateOf(label)
     var value by mutableStateOf(initial)
 
     val text: String get() = value.trim()
