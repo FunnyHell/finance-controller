@@ -1,6 +1,9 @@
 package com.financecontroller.core.domain.export
 
+import com.financecontroller.core.domain.model.Loan
+import com.financecontroller.core.domain.model.LoanDirection
 import com.financecontroller.core.domain.model.TransactionType
+import com.financecontroller.core.domain.usecase.Loans
 import com.financecontroller.core.domain.usecase.MonthlySummary
 import com.financecontroller.core.domain.util.Money
 import java.time.Instant
@@ -17,7 +20,8 @@ object MarkdownExporter {
 
     fun fileName(summary: MonthlySummary): String = "finance-${summary.month}.md"
 
-    fun export(summary: MonthlySummary, zone: ZoneId, generatedOn: String): String {
+    /** [generatedOn] — дата в формате ISO (yyyy-MM-dd): по ней считаются статусы долгов. */
+    fun export(summary: MonthlySummary, zone: ZoneId, generatedOn: String, baseCurrency: String = ""): String {
         val sb = StringBuilder()
         val debtTotal = summary.debts.sumOf { it.balanceMinor }
         val debtPaid = summary.allocation.debtMinor
@@ -38,6 +42,11 @@ object MarkdownExporter {
         sb.appendLine("debt_remaining: ${Money.plain(debtTotal)}")
         sb.appendLine("debt_paid: ${Money.plain(debtPaid)}")
         sb.appendLine("debt_progress: ${"%.1f".format(java.util.Locale.ROOT, debtProgress)}")
+        val today = runCatching { java.time.LocalDate.parse(generatedOn) }.getOrElse { summary.month.atEndOfMonth() }
+        val loanTotals = Loans.totals(summary.loans, baseCurrency, today)
+        sb.appendLine("loans_owed_to_me: ${Money.plain(loanTotals.owedToMeMinor)}")
+        sb.appendLine("loans_i_owe: ${Money.plain(loanTotals.iOweMinor)}")
+        sb.appendLine("loans_overdue: ${loanTotals.overdueCount}")
         sb.appendLine("generated: $generatedOn")
         sb.appendLine("tags: [finance, monthly]")
         sb.appendLine("---")
@@ -65,6 +74,7 @@ object MarkdownExporter {
         summary.debts.forEach { debt ->
             sb.appendLine("| ${cell(debt.name)} | ${Money.plain(debt.balanceMinor)} | ${"%.2f".format(java.util.Locale.ROOT, debt.aprBps / 100.0)} | ${Money.plain(debt.minPaymentMinor)} |")
         }
+        appendLoans(sb, summary.loans, baseCurrency, today)
         sb.appendLine()
         sb.appendLine("## Transactions")
         sb.appendLine()
@@ -88,6 +98,38 @@ object MarkdownExporter {
             sb.appendLine("| $date | $type | ${Money.plain(tx.amountMinor)} | ${cell(category)} | ${cell(account)} | ${if (tx.isImpulse) "x" else ""} | ${cell(note)} |")
         }
         return sb.toString()
+    }
+
+    /** Раздел «Долги и займы»: таблица долгов и история возвратов по каждому. */
+    private fun appendLoans(sb: StringBuilder, loans: List<Loan>, baseCurrency: String, today: java.time.LocalDate) {
+        sb.appendLine()
+        sb.appendLine("## Loans")
+        sb.appendLine()
+        sb.appendLine("| Direction | Person | Amount | Repaid | Remaining | Currency | Issued | Due | Status |")
+        sb.appendLine("| --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |")
+        val sorted = Loans.sorted(loans, today)
+        sorted.forEach { loan ->
+            val direction = if (loan.direction == LoanDirection.LENT) "lent" else "borrowed"
+            val issued = java.time.LocalDate.ofEpochDay(loan.startEpochDay).format(dateFormat)
+            val due = loan.dueEpochDay?.let { java.time.LocalDate.ofEpochDay(it).format(dateFormat) }.orEmpty()
+            val status = loan.status(today.toEpochDay()).name.lowercase().replace('_', ' ')
+            val person = listOf(loan.person, loan.contact).filter { it.isNotBlank() }.joinToString(" · ")
+            sb.appendLine(
+                "| $direction | ${cell(person)} | ${Money.plain(loan.amountMinor)} | ${Money.plain(loan.repaidMinor)} | " +
+                    "${Money.plain(loan.remainingMinor)} | ${cell(loan.currencyOr(baseCurrency))} | $issued | $due | $status |",
+            )
+        }
+        sorted.filter { it.repayments.isNotEmpty() }.forEach { loan ->
+            sb.appendLine()
+            sb.appendLine("### ${cell(loan.person)} · repayments")
+            sb.appendLine()
+            sb.appendLine("| Date | Amount | Booked | Note |")
+            sb.appendLine("| --- | ---: | :---: | --- |")
+            loan.repayments.sortedBy { it.epochDay }.forEach { repayment ->
+                val date = java.time.LocalDate.ofEpochDay(repayment.epochDay).format(dateFormat)
+                sb.appendLine("| $date | ${Money.plain(repayment.amountMinor)} | ${if (repayment.transactionId != null) "x" else ""} | ${cell(repayment.note)} |")
+            }
+        }
     }
 
     private fun cell(text: String): String = text.replace("|", "\\|").replace("\n", " ")

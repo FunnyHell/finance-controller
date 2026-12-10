@@ -107,8 +107,22 @@ fun DebtPlannerPane(modifier: Modifier = Modifier, viewModel: PlanViewModel = hi
     val state by viewModel.state.collectAsStateWithLifecycle()
     Column(modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         DebtPlannerSection(state, viewModel::onIntent)
+    }
+}
+
+/**
+ * Раздел «Долги и займы» отдельной панелью планшета. [wide] раскладывает «Мне должны» и «Я должен»
+ * в две колонки; в узком split-screen они идут друг под другом.
+ */
+@Composable
+fun LoansPane(modifier: Modifier = Modifier, wide: Boolean = true, viewModel: PlanViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LoansSection(state, viewModel::onIntent, wide = wide)
         VSpace(12.dp)
-        LoansSection(state, viewModel::onIntent)
     }
 }
 

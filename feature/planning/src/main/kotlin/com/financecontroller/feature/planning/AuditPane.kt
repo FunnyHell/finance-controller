@@ -151,7 +151,7 @@ class AuditViewModel @Inject constructor(
                 emit(
                     AuditEffect.ExportReady(
                         fileName = MarkdownExporter.fileName(summary),
-                        content = MarkdownExporter.export(summary, time.zone(), time.today().toString()),
+                        content = MarkdownExporter.export(summary, time.zone(), time.today().toString(), current.currency),
                     ),
                 )
             }

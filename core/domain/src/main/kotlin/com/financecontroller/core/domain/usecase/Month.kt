@@ -4,11 +4,13 @@ import com.financecontroller.core.domain.model.Account
 import com.financecontroller.core.domain.model.Bucket
 import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Debt
+import com.financecontroller.core.domain.model.Loan
 import com.financecontroller.core.domain.model.Transaction
 import com.financecontroller.core.domain.model.TransactionType
 import com.financecontroller.core.domain.repository.AccountRepository
 import com.financecontroller.core.domain.repository.CategoryRepository
 import com.financecontroller.core.domain.repository.DebtRepository
+import com.financecontroller.core.domain.repository.LoanRepository
 import com.financecontroller.core.domain.repository.TransactionRepository
 import com.financecontroller.core.domain.sankey.SankeyGraph
 import com.financecontroller.core.domain.sankey.SankeyGraphBuilder
@@ -44,6 +46,8 @@ data class MonthlySummary(
     val allocation: Allocation,
     val dailyNet: Map<LocalDate, Long>,
     val graph: SankeyGraph,
+    /** Все долги с историей возвратов на момент экспорта. */
+    val loans: List<Loan> = emptyList(),
 ) {
     val deltaMinor: Long get() = incomeMinor - expenseMinor
 }
@@ -57,6 +61,7 @@ object MonthlySummaryCalculator {
         categories: List<Category>,
         debts: List<Debt>,
         time: TimeProvider,
+        loans: List<Loan> = emptyList(),
     ): MonthlySummary {
         val categoryById = CreditCards.withRepayment(categories).associateBy { it.id }
         val counted = CreditCards.forStatistics(transactions, accounts)
@@ -106,6 +111,7 @@ object MonthlySummaryCalculator {
             allocation = allocation,
             dailyNet = dailyNet,
             graph = SankeyGraphBuilder.build(counted, accounts, CreditCards.withRepayment(categories)),
+            loans = loans,
         )
     }
 
@@ -118,6 +124,7 @@ class ObserveMonthlySummaryUseCase @Inject constructor(
     private val accounts: AccountRepository,
     private val categories: CategoryRepository,
     private val debts: DebtRepository,
+    private val loans: LoanRepository,
     private val time: TimeProvider,
 ) {
     operator fun invoke(month: YearMonth): Flow<MonthlySummary> {
@@ -128,8 +135,9 @@ class ObserveMonthlySummaryUseCase @Inject constructor(
             accounts.observeAll(),
             categories.observeAll(),
             debts.observeAll(),
-        ) { tx, acc, cat, debt ->
-            MonthlySummaryCalculator.calculate(month, tx, acc, cat, debt, time)
+            loans.observeAll(),
+        ) { tx, acc, cat, debt, loanList ->
+            MonthlySummaryCalculator.calculate(month, tx, acc, cat, debt, time, loanList)
         }
     }
 }

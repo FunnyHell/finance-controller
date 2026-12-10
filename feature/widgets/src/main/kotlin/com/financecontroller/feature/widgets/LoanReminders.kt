@@ -14,6 +14,7 @@ import androidx.work.workDataOf
 import com.financecontroller.core.domain.model.Loan
 import com.financecontroller.core.domain.model.LoanDirection
 import com.financecontroller.core.domain.repository.LoanRepository
+import com.financecontroller.core.domain.usecase.Loans
 import com.financecontroller.core.domain.util.Money
 import com.financecontroller.core.domain.util.TimeProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -30,8 +31,9 @@ import kotlinx.coroutines.launch
 import com.financecontroller.core.designsystem.R as Res
 
 /**
- * Keeps one reminder per open loan with a deadline: a one-off job at 10:00 on the due day.
- * Nothing runs in between; a changed, settled or deleted loan replaces or cancels its job.
+ * Держит напоминания по открытым долгам со сроком: разовые задания WorkManager в 10:00
+ * за [Loans.DUE_SOON_DAYS] дня до срока и в сам день срока. Между ними ничего не работает;
+ * изменённый, погашенный или удалённый долг заменяет или отменяет свои задания.
  */
 @Singleton
 class LoanReminderScheduler @Inject constructor(
@@ -47,35 +49,54 @@ class LoanReminderScheduler @Inject constructor(
     fun start() {
         if (started) return
         started = true
+        dropLegacyJobs()
         scope.launch { loans.observeAll().collect { sync(it) } }
     }
 
     private fun sync(all: List<Loan>) {
         val work = WorkManager.getInstance(context)
         val today = time.today()
-        val wanted = all.filter { it.remind && !it.isSettled && it.dueEpochDay != null && !LocalDate.ofEpochDay(it.dueEpochDay!!).isBefore(today) }
-        wanted.forEach { loan ->
-            val due = loan.dueEpochDay!!
-            if (prefs.getLong(loan.id, Long.MIN_VALUE) == due) return@forEach
-            val fireAt = LocalDate.ofEpochDay(due).atTime(REMIND_AT).atZone(time.zone()).toInstant().toEpochMilli()
-            val request = OneTimeWorkRequestBuilder<LoanReminderWorker>()
-                .setInitialDelay((fireAt - time.nowMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
-                .setInputData(workDataOf(LoanReminderWorker.KEY_LOAN to loan.id))
-                .build()
-            work.enqueueUniqueWork(workName(loan.id), ExistingWorkPolicy.REPLACE, request)
-            prefs.edit().putLong(loan.id, due).apply()
+        val wanted = all.associate { loan -> loan.id to Loans.reminderDates(loan, today) }.filterValues { it.isNotEmpty() }
+        wanted.forEach { (loanId, dates) ->
+            // Ключ — набор дат: пока срок не меняется, задания не пересоздаются.
+            val signature = dates.joinToString(",") { it.toEpochDay().toString() }
+            if (prefs.getString(loanId, null) == signature) return@forEach
+            cancel(work, loanId)
+            dates.forEachIndexed { index, date ->
+                val fireAt = date.atTime(REMIND_AT).atZone(time.zone()).toInstant().toEpochMilli()
+                val request = OneTimeWorkRequestBuilder<LoanReminderWorker>()
+                    .setInitialDelay((fireAt - time.nowMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+                    .setInputData(workDataOf(LoanReminderWorker.KEY_LOAN to loanId))
+                    .build()
+                work.enqueueUniqueWork(workName(loanId, index), ExistingWorkPolicy.REPLACE, request)
+            }
+            prefs.edit().putString(loanId, signature).apply()
         }
-        val keep = wanted.map { it.id }.toSet()
-        prefs.all.keys.filter { it !in keep }.forEach { id ->
-            work.cancelUniqueWork(workName(id))
+        prefs.all.keys.filter { it !in wanted.keys }.forEach { id ->
+            cancel(work, id)
             prefs.edit().remove(id).apply()
         }
     }
 
+    /** Задания прежней версии (одно на долг, ключ «loan-reminder-<id>») заменяются новыми. */
+    private fun dropLegacyJobs() {
+        val legacy = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+        if (legacy.all.isEmpty()) return
+        val work = WorkManager.getInstance(context)
+        legacy.all.keys.forEach { work.cancelUniqueWork("loan-reminder-$it") }
+        legacy.edit().clear().apply()
+    }
+
+    private fun cancel(work: WorkManager, loanId: String) {
+        repeat(SLOTS) { work.cancelUniqueWork(workName(loanId, it)) }
+    }
+
     companion object {
-        private const val PREFS = "loan_reminders"
+        private const val PREFS = "loan_reminders_v2"
+        private const val LEGACY_PREFS = "loan_reminders"
+        private const val SLOTS = 2
         private val REMIND_AT: LocalTime = LocalTime.of(10, 0)
-        fun workName(loanId: String) = "loan-reminder-$loanId"
+        fun workName(loanId: String, slot: Int) = "loan-reminder-$loanId-$slot"
     }
 }
 
@@ -86,12 +107,13 @@ class LoanReminderWorker(context: Context, params: WorkerParameters) : Coroutine
         val entry = widgetEntryPoint(applicationContext)
         val loan = entry.loans().observeAll().first().firstOrNull { it.id == loanId } ?: return Result.success()
         if (loan.isSettled || !loan.remind) return Result.success()
-        val currency = entry.settings().settings.first().currencySymbol
-        show(applicationContext, loan, currency)
+        val currency = loan.currencyOr(entry.settings().settings.first().currencySymbol)
+        val daysLeft = loan.daysUntilDue(LocalDate.now().toEpochDay()) ?: return Result.success()
+        show(applicationContext, loan, currency, daysLeft)
         return Result.success()
     }
 
-    private fun show(context: Context, loan: Loan, currency: String) {
+    private fun show(context: Context, loan: Loan, currency: String, daysLeft: Long) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, context.getString(Res.string.channel_loans), NotificationManager.IMPORTANCE_DEFAULT),
@@ -107,7 +129,13 @@ class LoanReminderWorker(context: Context, params: WorkerParameters) : Coroutine
         }
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_finance)
-            .setContentTitle(context.getString(Res.string.reminder_title))
+            .setContentTitle(
+                if (daysLeft > 0) {
+                    context.resources.getQuantityString(Res.plurals.reminder_title_soon, daysLeft.toInt(), daysLeft.toInt())
+                } else {
+                    context.getString(Res.string.reminder_title)
+                },
+            )
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)

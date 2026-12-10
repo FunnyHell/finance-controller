@@ -7,6 +7,7 @@ import com.financecontroller.core.database.entity.AnnotationEntity
 import com.financecontroller.core.database.entity.CategoryEntity
 import com.financecontroller.core.database.entity.DebtEntity
 import com.financecontroller.core.database.entity.LoanEntity
+import com.financecontroller.core.database.entity.LoanRepaymentEntity
 import com.financecontroller.core.database.entity.IncomeScheduleEntity
 import com.financecontroller.core.database.entity.ObligationEntity
 import com.financecontroller.core.database.entity.SyncedEntity
@@ -49,6 +50,7 @@ class RoomSyncStore @Inject constructor(
         Table("income_schedules", IncomeScheduleEntity.serializer(), db.incomeScheduleDao()::changedSince, db.incomeScheduleDao()::find, db.incomeScheduleDao()::upsert),
         Table("debts", DebtEntity.serializer(), db.debtDao()::changedSince, db.debtDao()::find, db.debtDao()::upsert),
         Table("loans", LoanEntity.serializer(), db.loanDao()::changedSince, db.loanDao()::find, db.loanDao()::upsert),
+        Table("loan_repayments", LoanRepaymentEntity.serializer(), db.loanRepaymentDao()::changedSince, db.loanRepaymentDao()::find, db.loanRepaymentDao()::upsert),
         Table("annotations", AnnotationEntity.serializer(), db.annotationDao()::changedSince, db.annotationDao()::find, db.annotationDao()::upsert),
     )
 

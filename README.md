@@ -39,9 +39,9 @@ On Android 13+ the notification access switch for a sideloaded app is greyed out
 ./gradlew :core:domain:test :app:assembleDebug
 ```
 
-The APK lands in `app/build/outputs/apk/debug/app-debug.apk`. Every push to `main` runs the same
-commands in GitHub Actions and uploads the APK as the `app-debug` artifact. Pushing a tag such as `v1.0.0`
-builds a signed release APK and attaches it to a GitHub Release.
+The APK lands in `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the unit tests and the debug
+build on every push to `dev`, `feat/**`, `fix/**` and on pull requests. Every push to `main` additionally builds a
+signed release APK and publishes it in **GitHub Releases** (tag `v<version>-<build>`); take the newest APK there.
 
 Requirements: JDK 17, Android SDK 35.
 
@@ -105,7 +105,12 @@ On Android 13+ the language can be changed per app in **More › Language**.
 Builds are signed with one fixed key, and the version code follows the CI run number, so a newer APK
 installs over the old one without uninstalling.
 
-One-time setup: add the repository secrets `SIGNING_KEYSTORE_BASE64` (the keystore, base64),
-`SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD`. Locally, set the same names plus `SIGNING_KEYSTORE`
-(path) to sign a build. Without them the build falls back to the debug key. Keep the key safe: an app
-signed with a different key cannot be updated and must be uninstalled first.
+- CI: repository secrets `KEYSTORE_BASE64` (the keystore, base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
+  (the older `SIGNING_*` names are still accepted). Without them the release job stops instead of publishing an APK
+  that could not be updated.
+- Local builds: `~/.android-keys/finance-controller-release.properties` with `storeFile`, `storePassword`,
+  `keyAlias`, `keyPassword` (or the same environment variables as CI). Without a key the build falls back to the
+  debug key.
+
+Keep the key safe and out of git (`*.jks` and `*.keystore` are ignored): an app signed with a different key cannot be
+updated and must be uninstalled first.

@@ -8,6 +8,16 @@ plugins {
 
 android {
     namespace = "com.financecontroller.core.database"
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Тесты миграций идут под Robolectric: он скачивает android-all, поэтому прокси сборки передаётся в JVM тестов.
+tasks.withType<Test>().configureEach {
+    listOf("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort", "http.nonProxyHosts").forEach { key ->
+        System.getProperty(key)?.let { systemProperty(key, it) }
+    }
 }
 
 dependencies {
@@ -21,4 +31,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -124,10 +124,9 @@ class ObserveFinanceSnapshotUseCase @Inject constructor(
     operator fun invoke(): Flow<FinanceSnapshot> = time.days().flatMapLatest { today ->
         val dayStart = time.startOfDayMillis(today)
         val dayEnd = time.startOfDayMillis(today.plusDays(1))
-        // Loans I have to pay back by a date count like one-off bills.
-        val bills = combine(obligations.observeAll(), loans.observeAll()) { o, l -> o + Loans.asObligations(l) }
-        val plan = combine(bills, incomes.observeAll(), settings.settings) { o, i, st ->
-            Plan(o, i, st)
+        // Мои долги со сроком в основной валюте резервируются как разовые платежи.
+        val plan = combine(obligations.observeAll(), loans.observeAll(), incomes.observeAll(), settings.settings) { o, l, i, st ->
+            Plan(o + Loans.asObligations(l, st.currencySymbol), i, st)
         }
         combine(accounts.observeAll(), transactions.observeBetween(dayStart, dayEnd), plan) { accountList, todayTx, p ->
             SnapshotCalculator.calculate(today, accountList, p.obligations, p.incomes, todayTx, p.settings)

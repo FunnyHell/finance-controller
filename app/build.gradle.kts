@@ -1,3 +1,6 @@
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +8,37 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+/**
+ * Постоянный ключ подписи, чтобы каждая новая сборка ставилась поверх предыдущей.
+ * Порядок поиска:
+ *  1. CI: переменные окружения KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD (секреты GitHub Actions);
+ *  2. ручная сборка: ~/.android-keys/finance-controller-release.properties (storeFile, storePassword, keyAlias, keyPassword),
+ *     путь к нему можно переопределить переменной KEYSTORE_PROPERTIES.
+ * Сам ключ никогда не лежит в репозитории (*.jks / *.keystore в .gitignore).
+ */
+data class ReleaseKey(val file: File, val storePassword: String, val alias: String, val keyPassword: String)
+
+fun releaseKey(): ReleaseKey? {
+    val env = System.getenv()
+    env["KEYSTORE_BASE64"]?.takeIf { it.isNotBlank() }?.let { encoded ->
+        val file = layout.buildDirectory.file("signing/release.jks").get().asFile
+        file.parentFile.mkdirs()
+        file.writeBytes(Base64.getMimeDecoder().decode(encoded.trim()))
+        val storePassword = env["KEYSTORE_PASSWORD"] ?: error("KEYSTORE_PASSWORD не задан")
+        return ReleaseKey(file, storePassword, env["KEY_ALIAS"] ?: "finance-controller", env["KEY_PASSWORD"] ?: storePassword)
+    }
+    val propsFile = file(env["KEYSTORE_PROPERTIES"] ?: "${System.getProperty("user.home")}/.android-keys/finance-controller-release.properties")
+    if (!propsFile.exists()) return null
+    val props = Properties().apply { propsFile.inputStream().use(::load) }
+    val store = file(props.getProperty("storeFile") ?: return null)
+    if (!store.exists()) return null
+    val storePassword = props.getProperty("storePassword") ?: return null
+    return ReleaseKey(store, storePassword, props.getProperty("keyAlias") ?: "finance-controller", props.getProperty("keyPassword") ?: storePassword)
+}
+
+val releaseKey = releaseKey()
+if (releaseKey == null) logger.warn("Ключ подписи не найден: сборки подписываются отладочным ключом и не встанут поверх релизных.")
 
 android {
     namespace = "com.financecontroller"
@@ -14,27 +48,23 @@ android {
         applicationId = "com.financecontroller"
         minSdk = 29
         targetSdk = 35
+        // Номер сборки CI растёт монотонно, поэтому каждая новая версия ставится поверх старой.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        // A release tag (v1.2.3) sets the version name; other builds use the one below.
-        versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.matches(Regex("v\\d+\\.\\d+\\.\\d+.*")) }?.removePrefix("v") ?: "1.0.0"
+        versionName = providers.gradleProperty("app.versionName").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // One fixed key for every build, so a new APK always installs over the previous one.
-    // The keystore and its passwords come from the environment (GitHub secrets in CI) and are never committed.
-    val keystore = file(System.getenv("SIGNING_KEYSTORE") ?: "release.jks")
-    val hasKeystore = keystore.exists() && System.getenv("SIGNING_STORE_PASSWORD") != null
     signingConfigs {
-        if (hasKeystore) {
+        if (releaseKey != null) {
             create("release") {
-                storeFile = keystore
-                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "financecontroller"
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: System.getenv("SIGNING_STORE_PASSWORD")
+                storeFile = releaseKey.file
+                storePassword = releaseKey.storePassword
+                keyAlias = releaseKey.alias
+                keyPassword = releaseKey.keyPassword
             }
         }
     }
-    val appSigning = if (hasKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+    val appSigning = if (releaseKey != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
 
     buildTypes {
         debug {

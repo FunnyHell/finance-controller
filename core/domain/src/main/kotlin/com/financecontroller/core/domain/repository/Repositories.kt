@@ -6,6 +6,7 @@ import com.financecontroller.core.domain.model.Category
 import com.financecontroller.core.domain.model.Debt
 import com.financecontroller.core.domain.model.IncomeSchedule
 import com.financecontroller.core.domain.model.Loan
+import com.financecontroller.core.domain.model.LoanRepayment
 import com.financecontroller.core.domain.model.Obligation
 import com.financecontroller.core.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -52,10 +53,18 @@ interface DebtRepository {
 }
 
 interface LoanRepository {
+    /** Все долги вместе с историей возвратов. */
     fun observeAll(): Flow<List<Loan>>
     suspend fun get(id: String): Loan?
+
+    /** Сохраняет поля долга; история возвратов хранится отдельно. */
     suspend fun upsert(loan: Loan)
+
+    /** Удаляет долг и все его возвраты. */
     suspend fun delete(id: String)
+    suspend fun getRepayment(id: String): LoanRepayment?
+    suspend fun upsertRepayment(repayment: LoanRepayment)
+    suspend fun deleteRepayment(id: String)
 }
 
 interface AnnotationRepository {

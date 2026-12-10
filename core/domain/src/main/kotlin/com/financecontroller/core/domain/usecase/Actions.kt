@@ -101,10 +101,10 @@ class MarkObligationPaidUseCase @Inject constructor(
         actualAmountMinor: Long? = null,
         updateEstimate: Boolean = false,
     ): Boolean {
-        // A loan shown among the bills is paid back as a loan repayment.
+        // Долг среди платежей оплачивается как возврат долга с проводкой по основному счёту.
         Loans.loanIdOf(obligationId)?.let { loanId ->
             val loan = loans.get(loanId) ?: return false
-            return repayLoan(loanId, actualAmountMinor?.takeIf { it > 0 } ?: loan.remainingMinor)
+            return repayLoan(loanId, actualAmountMinor?.takeIf { it > 0 } ?: loan.remainingMinor, accountId = null, bookToAccount = true)
         }
         val obligation = obligations.get(obligationId) ?: return false
         val paidMinor = actualAmountMinor?.takeIf { it > 0 } ?: obligation.amountMinor

@@ -150,7 +150,7 @@
     <string name="loan_got_back">Got back</string>
     <string name="loan_got_back_from">Got back from %1$s</string>
     <string name="loan_has_deadline">Deadline</string>
-    <string name="loan_hint">A borrowed sum with a deadline is reserved from the daily allowance and shows among upcoming bills. Repayments are recorded on an account and are neither income nor spending.</string>
+    <string name="loan_hint">A borrowed sum with a deadline is reserved from the Safe-to-Spend allowance and shows among upcoming bills. Repayments can be booked on an account or only kept in the history; they are neither income nor spending.</string>
     <string name="loan_i_borrowed">I borrowed</string>
     <string name="loan_i_lent">I lent</string>
     <string name="loan_of_total">of %1$s</string>
@@ -159,7 +159,7 @@
     <string name="loan_paid_from_account">Money left an account</string>
     <string name="loan_person">Person</string>
     <string name="loan_received_on_account">Money reached an account</string>
-    <string name="loan_remind">Remind me on the day</string>
+    <string name="loan_remind">Remind me 3 days before and on the day</string>
     <string name="loan_settled">settled</string>
     <string name="loans_empty">Record money you lent or borrowed: who, how much and by when. Paying back is neither income nor spending.</string>
     <string name="loans_group_empty">Nothing here.</string>
@@ -270,7 +270,7 @@
     <string name="tab_bills">Bills</string>
     <string name="tab_debts">Debts</string>
     <string name="tab_income">Income</string>
-    <string name="tab_loans">Loans</string>
+    <string name="tab_loans">Debts &amp; loans</string>
     <string name="tab_runway">Runway</string>
     <string name="table_by_account">By account</string>
     <string name="table_expenses_by_category">Expenses by category</string>
@@ -302,4 +302,26 @@
     <string name="widget_theme_system">System</string>
     <string name="widgets">Widgets</string>
     <string name="years_short">%1$s yr</string>
+    <string name="loans_title">Debts &amp; loans</string>
+    <string name="loans_net">Net</string>
+    <string name="loans_overdue_count">Overdue: %1$d</string>
+    <string name="loans_due_soon_count">Due soon: %1$d</string>
+    <string name="loan_status_active">Active</string>
+    <string name="loan_status_partial">Partly repaid</string>
+    <string name="loan_status_overdue">Overdue</string>
+    <string name="loan_status_closed">Closed</string>
+    <string name="loan_status_due_soon">Due soon</string>
+    <string name="loan_remaining_of">%1$s of %2$s paid back</string>
+    <string name="loan_contact">Contact (phone, handle)</string>
+    <string name="loan_currency">Currency (empty means %1$s)</string>
+    <string name="loan_book_to_account">Book on an account</string>
+    <string name="loan_repayments">Repayments</string>
+    <string name="loan_repayments_empty">No repayments yet.</string>
+    <string name="loan_repayment_booked">on account</string>
+    <string name="loan_amount_exceeds">At most what is left: %1$s</string>
+    <string name="loan_foreign_currency_hint">A loan in another currency is not booked on accounts and is not reserved from the daily allowance.</string>
+    <plurals name="reminder_title_soon">
+        <item quantity="one">Loan due in %1$d day</item>
+        <item quantity="other">Loan due in %1$d days</item>
+    </plurals>
 </resources>

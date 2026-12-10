@@ -1,7 +1,9 @@
 package com.financecontroller.core.data.repository
 
 import com.financecontroller.core.database.entity.LoanEntity
-import com.financecontroller.core.database.entity.LoanWithRepaid
+import com.financecontroller.core.database.entity.LoanRepaymentEntity
+import com.financecontroller.core.database.entity.LoanRepaymentRow
+import com.financecontroller.core.domain.model.LoanRepayment
 import com.financecontroller.core.domain.model.Loan
 import com.financecontroller.core.domain.model.LoanDirection
 import com.financecontroller.core.database.entity.AccountEntity
@@ -129,17 +131,19 @@ internal fun DebtEntity.toDomain() = Debt(id, name, balanceMinor, aprBps, minPay
 internal fun Debt.toEntity(hlc: String) = DebtEntity(id, name, balanceMinor, aprBps, minPaymentMinor, hlc)
 
 
-internal fun LoanWithRepaid.toDomain() = Loan(
-    id = loan.id,
-    direction = enumOr(loan.direction, LoanDirection.LENT),
-    person = loan.person,
-    amountMinor = loan.amountMinor,
-    startEpochDay = loan.startEpochDay,
-    dueEpochDay = loan.dueEpochDay,
-    remind = loan.remind,
-    note = loan.note,
-    closed = loan.closed,
-    repaidMinor = repaidMinor,
+internal fun LoanEntity.toDomain(repayments: List<LoanRepayment>) = Loan(
+    id = id,
+    direction = enumOr(direction, LoanDirection.LENT),
+    person = person,
+    amountMinor = amountMinor,
+    startEpochDay = startEpochDay,
+    dueEpochDay = dueEpochDay,
+    remind = remind,
+    note = note,
+    closed = closed,
+    contact = contact,
+    currency = currency?.takeIf { it.isNotBlank() },
+    repayments = repayments,
 )
 
 internal fun Loan.toEntity(hlc: String) = LoanEntity(
@@ -152,5 +156,28 @@ internal fun Loan.toEntity(hlc: String) = LoanEntity(
     remind = remind,
     note = note,
     closed = closed,
+    hlc = hlc,
+    contact = contact.trim(),
+    currency = currency?.trim()?.ifEmpty { null },
+)
+
+internal fun LoanRepaymentRow.toDomain() = LoanRepayment(
+    id = repayment.id,
+    loanId = repayment.loanId,
+    amountMinor = effectiveAmountMinor,
+    epochDay = repayment.epochDay,
+    note = repayment.note,
+    transactionId = repayment.transactionId,
+)
+
+internal fun LoanRepaymentEntity.toDomain() = LoanRepayment(id, loanId, amountMinor, epochDay, note, transactionId)
+
+internal fun LoanRepayment.toEntity(hlc: String) = LoanRepaymentEntity(
+    id = id,
+    loanId = loanId,
+    amountMinor = amountMinor,
+    epochDay = epochDay,
+    note = note,
+    transactionId = transactionId,
     hlc = hlc,
 )

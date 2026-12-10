@@ -9,6 +9,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxScope
@@ -64,6 +67,7 @@ import com.financecontroller.feature.planning.AuditPane
 import com.financecontroller.feature.planning.CalendarPane
 import com.financecontroller.feature.planning.CommitmentsPane
 import com.financecontroller.feature.planning.DebtPlannerPane
+import com.financecontroller.feature.planning.LoansPane
 import com.financecontroller.feature.planning.HomeScreen
 import com.financecontroller.feature.planning.MoreScreen
 import com.financecontroller.feature.planning.PlanScreen
@@ -85,7 +89,7 @@ private enum class Destination(val label: Int, val icon: ImageVector) {
 private val MASTER_DETAIL = setOf(Destination.HOME, Destination.CALENDAR, Destination.FLOW)
 
 private enum class DetailTab(val label: Int) {
-    FLOW(Res.string.money_flow), DEBT(Res.string.debt_planner), COMMITMENTS(Res.string.bills_and_income), AUDIT(Res.string.tab_audit)
+    FLOW(Res.string.money_flow), LOANS(Res.string.loans_title), DEBT(Res.string.debt_planner), COMMITMENTS(Res.string.bills_and_income), AUDIT(Res.string.tab_audit)
 }
 
 /**
@@ -205,7 +209,7 @@ private fun MasterDetail(onQuickEntry: (TransactionType) -> Unit) {
         Column(Modifier.fillMaxHeight().weight(0.58f)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp),
             ) {
                 DetailTab.entries.forEach { entry ->
                     SelectableChip(stringResource(entry.label), entry == tab, { tabName = entry.name })
@@ -214,6 +218,10 @@ private fun MasterDetail(onQuickEntry: (TransactionType) -> Unit) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (tab) {
                     DetailTab.FLOW -> SankeyScreen()
+                    DetailTab.LOANS -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        // Две колонки, когда панели хватает ширины; в узком split-screen — одна.
+                        LoansPane(Modifier.fillMaxSize(), wide = maxWidth >= 560.dp)
+                    }
                     DetailTab.DEBT -> DebtPlannerPane(Modifier.fillMaxSize())
                     DetailTab.COMMITMENTS -> CommitmentsPane(Modifier.fillMaxSize())
                     DetailTab.AUDIT -> AuditPane(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp))

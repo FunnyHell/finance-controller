@@ -150,7 +150,7 @@
     <string name="loan_got_back">Вернули</string>
     <string name="loan_got_back_from">Вернул(а) %1$s</string>
     <string name="loan_has_deadline">Есть срок</string>
-    <string name="loan_hint">Сумма, которую вы должны вернуть к сроку, резервируется из дневного лимита и видна в ближайших платежах. Возвраты записываются на счёт и не считаются ни доходом, ни расходом.</string>
+    <string name="loan_hint">Ваш долг со сроком резервируется из дневного лимита «Safe-to-Spend» и виден в ближайших платежах. Возвраты можно проводить по счёту или записывать только в историю; они не считаются ни доходом, ни расходом.</string>
     <string name="loan_i_borrowed">Я занял</string>
     <string name="loan_i_lent">Я одолжил</string>
     <string name="loan_of_total">из %1$s</string>
@@ -159,7 +159,7 @@
     <string name="loan_paid_from_account">Деньги ушли со счёта</string>
     <string name="loan_person">Кто</string>
     <string name="loan_received_on_account">Деньги пришли на счёт</string>
-    <string name="loan_remind">Напомнить в этот день</string>
+    <string name="loan_remind">Напомнить за 3 дня и в день срока</string>
     <string name="loan_settled">погашен</string>
     <string name="loans_empty">Записывайте, кому вы одолжили и у кого заняли: кто, сколько и до какого числа. Возврат — не доход и не расход.</string>
     <string name="loans_group_empty">Пусто.</string>
@@ -270,7 +270,7 @@
     <string name="tab_bills">Платежи</string>
     <string name="tab_debts">Долги</string>
     <string name="tab_income">Доходы</string>
-    <string name="tab_loans">Займы</string>
+    <string name="tab_loans">Долги и займы</string>
     <string name="tab_runway">Прогноз</string>
     <string name="table_by_account">По счетам</string>
     <string name="table_expenses_by_category">Расходы по категориям</string>
@@ -302,4 +302,28 @@
     <string name="widget_theme_system">Как в системе</string>
     <string name="widgets">Виджеты</string>
     <string name="years_short">%1$s г.</string>
+    <string name="loans_title">Долги и займы</string>
+    <string name="loans_net">Итого</string>
+    <string name="loans_overdue_count">Просрочено: %1$d</string>
+    <string name="loans_due_soon_count">Скоро срок: %1$d</string>
+    <string name="loan_status_active">Активен</string>
+    <string name="loan_status_partial">Частично погашен</string>
+    <string name="loan_status_overdue">Просрочен</string>
+    <string name="loan_status_closed">Закрыт</string>
+    <string name="loan_status_due_soon">Скоро срок</string>
+    <string name="loan_remaining_of">Возвращено %1$s из %2$s</string>
+    <string name="loan_contact">Контакт (телефон, ник)</string>
+    <string name="loan_currency">Валюта (пусто — %1$s)</string>
+    <string name="loan_book_to_account">Провести по счёту</string>
+    <string name="loan_repayments">История возвратов</string>
+    <string name="loan_repayments_empty">Возвратов пока нет.</string>
+    <string name="loan_repayment_booked">по счёту</string>
+    <string name="loan_amount_exceeds">Не больше остатка: %1$s</string>
+    <string name="loan_foreign_currency_hint">Долг в другой валюте не проводится по счетам и не резервируется в дневном лимите.</string>
+    <plurals name="reminder_title_soon">
+        <item quantity="one">Срок по займу через %1$d день</item>
+        <item quantity="few">Срок по займу через %1$d дня</item>
+        <item quantity="many">Срок по займу через %1$d дней</item>
+        <item quantity="other">Срок по займу через %1$d дня</item>
+    </plurals>
 </resources>

@@ -3,7 +3,11 @@ package com.financecontroller.feature.planning
 import com.financecontroller.core.domain.model.Loan
 import com.financecontroller.core.domain.repository.LoanRepository
 import com.financecontroller.core.domain.usecase.CreditCards
+import com.financecontroller.core.domain.usecase.DeleteLoanRepaymentUseCase
+import com.financecontroller.core.domain.usecase.LoanTotals
+import com.financecontroller.core.domain.usecase.Loans
 import com.financecontroller.core.domain.usecase.RecordLoanRepaymentUseCase
+import java.time.LocalDate
 import com.financecontroller.core.domain.usecase.SaveLoanUseCase
 import androidx.lifecycle.viewModelScope
 import com.financecontroller.core.designsystem.MviViewModel
@@ -43,6 +47,15 @@ data class PlanState(
 ) {
     val currency: String get() = snapshot.settings.currencySymbol
 
+    /** Сегодняшний день из снимка; до первой загрузки — системная дата. */
+    val today: LocalDate get() = snapshot.today.takeIf { it != LocalDate.MIN } ?: LocalDate.now()
+
+    /** Счёт по умолчанию для проводок по долгам. */
+    val defaultAccountId: String?
+        get() = accounts.firstOrNull { it.id == snapshot.settings.defaultAccountId }?.id ?: accounts.firstOrNull { it.isLiquid }?.id ?: accounts.firstOrNull()?.id
+
+    val loanTotals: LoanTotals get() = Loans.totals(loans, currency, today)
+
     /** Upper bound of the what-if slider: a month of discretionary allowance, with a sensible floor. */
     val sliderMaxMinor: Long
         get() {
@@ -65,7 +78,8 @@ sealed interface PlanIntent {
     data class SaveCreditTerms(val accountId: String, val aprBps: Int?, val minPaymentMinor: Long?) : PlanIntent
     data class SaveLoan(val loan: Loan, val isNew: Boolean, val accountId: String?) : PlanIntent
     data class DeleteLoan(val id: String) : PlanIntent
-    data class RepayLoan(val id: String, val amountMinor: Long, val accountId: String?) : PlanIntent
+    data class RepayLoan(val id: String, val amountMinor: Long, val accountId: String?, val bookToAccount: Boolean, val note: String) : PlanIntent
+    data class DeleteRepayment(val id: String) : PlanIntent
 }
 
 @HiltViewModel
@@ -76,6 +90,7 @@ class PlanViewModel @Inject constructor(
     private val loans: LoanRepository,
     private val saveLoan: SaveLoanUseCase,
     private val repayLoan: RecordLoanRepaymentUseCase,
+    private val deleteRepayment: DeleteLoanRepaymentUseCase,
     private val obligations: ObligationRepository,
     private val incomes: IncomeScheduleRepository,
     private val debts: DebtRepository,
@@ -134,7 +149,10 @@ class PlanViewModel @Inject constructor(
             }
             is PlanIntent.SaveLoan -> viewModelScope.launch { saveLoan(intent.loan, intent.isNew, intent.accountId) }
             is PlanIntent.DeleteLoan -> viewModelScope.launch { loans.delete(intent.id) }
-            is PlanIntent.RepayLoan -> viewModelScope.launch { repayLoan(intent.id, intent.amountMinor, intent.accountId) }
+            is PlanIntent.RepayLoan -> viewModelScope.launch {
+                repayLoan(intent.id, intent.amountMinor, intent.accountId, intent.bookToAccount, intent.note)
+            }
+            is PlanIntent.DeleteRepayment -> viewModelScope.launch { deleteRepayment(intent.id) }
         }
     }
 

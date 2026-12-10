@@ -81,11 +81,33 @@ data class LoanEntity(
     val closed: Boolean = false,
     override val hlc: String,
     @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
+    /** Контакт контрагента (телефон, ник); добавлено в версии 7. */
+    @ColumnInfo(defaultValue = "''") val contact: String = "",
+    /** Символ валюты долга; null — основная валюта приложения. Добавлено в версии 7. */
+    val currency: String? = null,
 ) : SyncedEntity
 
-data class LoanWithRepaid(
-    @androidx.room.Embedded val loan: LoanEntity,
-    @ColumnInfo(name = "repaid_minor") val repaidMinor: Long,
+/**
+ * Возврат по долгу (версия 7). [transactionId] — связанная операция по счёту, если возврат проведён через баланс.
+ * Строки синхронизируются по Wi-Fi так же, как остальные таблицы.
+ */
+@Serializable
+@Entity(tableName = "loan_repayments", indices = [Index("hlc"), Index("loanId")])
+data class LoanRepaymentEntity(
+    @PrimaryKey override val id: String,
+    val loanId: String,
+    val amountMinor: Long,
+    val epochDay: Long,
+    val note: String = "",
+    val transactionId: String? = null,
+    override val hlc: String,
+    @ColumnInfo(name = "is_deleted") override val isDeleted: Boolean = false,
+) : SyncedEntity
+
+/** Возврат с актуальной суммой: у проведённого возврата она берётся из связанной операции. */
+data class LoanRepaymentRow(
+    @androidx.room.Embedded val repayment: LoanRepaymentEntity,
+    @ColumnInfo(name = "effective_amount") val effectiveAmountMinor: Long,
 )
 
 @Serializable

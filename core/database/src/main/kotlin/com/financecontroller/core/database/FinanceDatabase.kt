@@ -10,6 +10,7 @@ import com.financecontroller.core.database.dao.AnnotationDao
 import com.financecontroller.core.database.dao.CategoryDao
 import com.financecontroller.core.database.dao.DebtDao
 import com.financecontroller.core.database.dao.LoanDao
+import com.financecontroller.core.database.dao.LoanRepaymentDao
 import com.financecontroller.core.database.dao.IncomeScheduleDao
 import com.financecontroller.core.database.dao.ObligationDao
 import com.financecontroller.core.database.dao.TransactionDao
@@ -18,6 +19,7 @@ import com.financecontroller.core.database.entity.AnnotationEntity
 import com.financecontroller.core.database.entity.CategoryEntity
 import com.financecontroller.core.database.entity.DebtEntity
 import com.financecontroller.core.database.entity.LoanEntity
+import com.financecontroller.core.database.entity.LoanRepaymentEntity
 import com.financecontroller.core.database.entity.IncomeScheduleEntity
 import com.financecontroller.core.database.entity.ObligationEntity
 import com.financecontroller.core.database.entity.TransactionEntity
@@ -31,9 +33,10 @@ import com.financecontroller.core.database.entity.TransactionEntity
         IncomeScheduleEntity::class,
         DebtEntity::class,
         LoanEntity::class,
+        LoanRepaymentEntity::class,
         AnnotationEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -44,6 +47,7 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun incomeScheduleDao(): IncomeScheduleDao
     abstract fun debtDao(): DebtDao
     abstract fun loanDao(): LoanDao
+    abstract fun loanRepaymentDao(): LoanRepaymentDao
     abstract fun annotationDao(): AnnotationDao
 
     companion object {
@@ -112,6 +116,34 @@ internal class SeedData(private val context: Context) : RoomDatabase.Callback() 
                 insertCategories(db, context, INCOME_CATEGORIES)
             }
         }
+
+        /**
+         * Версия 7: история частичных возвратов, контакт и валюта долга.
+         * Старые возвраты (операции LOAN_IN/LOAN_OUT по долгу в обратную сторону) переносятся в loan_repayments.
+         * Id и HLC перенесённых строк выводятся из операции, поэтому два устройства после миграции
+         * получают одинаковые строки и синхронизация не плодит дубликатов.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE loans ADD COLUMN `contact` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE loans ADD COLUMN `currency` TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `loan_repayments` (`id` TEXT NOT NULL, `loanId` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, " +
+                        "`epochDay` INTEGER NOT NULL, `note` TEXT NOT NULL, `transactionId` TEXT, `hlc` TEXT NOT NULL, " +
+                        "`is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_loan_repayments_hlc` ON `loan_repayments` (`hlc`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_loan_repayments_loanId` ON `loan_repayments` (`loanId`)")
+                db.execSQL(
+                    "INSERT OR IGNORE INTO loan_repayments (id, loanId, amountMinor, epochDay, note, transactionId, hlc, is_deleted) " +
+                        "SELECT 'tx:' || t.id, t.loanId, t.amountMinor, t.timestamp / $MILLIS_PER_DAY, t.note, t.id, t.hlc, 0 " +
+                        "FROM transactions t JOIN loans l ON l.id = t.loanId " +
+                        "WHERE t.is_deleted = 0 AND t.type = CASE l.direction WHEN 'LENT' THEN 'LOAN_IN' ELSE 'LOAN_OUT' END",
+                )
+            }
+        }
+
+        private const val MILLIS_PER_DAY = 86_400_000L
 
         /** Version 6 adds personal loans and credit card terms for the debt planner. */
         val MIGRATION_5_6 = object : Migration(5, 6) {

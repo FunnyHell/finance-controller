@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0
+
+- Debts & loans as a section of its own (Plan › Debts & loans on the phone, a detail tab on the tablet):
+  totals "Owed to me" / "I owe", progress bars, statuses (active, partly repaid, overdue, closed) and highlighting
+  of deadlines within 3 days.
+- Partial repayments are kept as a history; each can be booked on an account or recorded only in the loan, and
+  deleting one rolls back its transaction. Editing or deleting the transaction in the history updates the loan.
+- Loans get a contact and an optional currency. A loan in another currency is not booked on accounts and not
+  reserved from Safe-to-Spend.
+- Reminders 3 days before the deadline and on the day.
+- Loans and their repayments sync over Wi-Fi and are included in the Markdown / Obsidian export.
+- Database version 7: existing repayments are moved into the new history without data loss.
+- Releases: every merge into `main` publishes a signed APK in GitHub Releases.
+
 ## 1.4.0
 
 - Debt planner includes credit cards with debt; tap one to set its interest rate and minimum payment

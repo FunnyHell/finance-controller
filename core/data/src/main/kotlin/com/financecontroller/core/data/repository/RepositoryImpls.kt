@@ -1,7 +1,11 @@
 package com.financecontroller.core.data.repository
 
+import androidx.room.withTransaction
+import com.financecontroller.core.database.FinanceDatabase
 import com.financecontroller.core.database.dao.LoanDao
+import com.financecontroller.core.database.dao.LoanRepaymentDao
 import com.financecontroller.core.domain.model.Loan
+import com.financecontroller.core.domain.model.LoanRepayment
 import com.financecontroller.core.domain.repository.LoanRepository
 import kotlinx.coroutines.flow.first
 import com.financecontroller.core.database.dao.AccountDao
@@ -30,6 +34,7 @@ import com.financecontroller.core.domain.util.DataChangeBus
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -163,11 +168,17 @@ class DebtRepositoryImpl @Inject constructor(
 
 @Singleton
 class LoanRepositoryImpl @Inject constructor(
+    private val db: FinanceDatabase,
     private val dao: LoanDao,
+    private val repaymentDao: LoanRepaymentDao,
     private val hlc: HlcSource,
     private val bus: DataChangeBus,
 ) : LoanRepository {
-    override fun observeAll(): Flow<List<Loan>> = dao.observeWithRepaid().map { rows -> rows.map { it.toDomain() } }.distinctUntilChanged()
+    override fun observeAll(): Flow<List<Loan>> =
+        combine(dao.observeAll(), repaymentDao.observeActive()) { loans, repayments ->
+            val byLoan = repayments.map { it.toDomain() }.groupBy { it.loanId }
+            loans.map { it.toDomain(byLoan[it.id].orEmpty()) }
+        }.distinctUntilChanged()
 
     override suspend fun get(id: String): Loan? = observeAll().first().firstOrNull { it.id == id }
 
@@ -177,7 +188,22 @@ class LoanRepositoryImpl @Inject constructor(
     }
 
     override suspend fun delete(id: String) {
-        dao.softDelete(id, hlc.next())
+        db.withTransaction {
+            repaymentDao.idsForLoan(id).forEach { repaymentDao.softDelete(it, hlc.next()) }
+            dao.softDelete(id, hlc.next())
+        }
+        bus.notifyChanged()
+    }
+
+    override suspend fun getRepayment(id: String): LoanRepayment? = repaymentDao.find(id)?.takeIf { !it.isDeleted }?.toDomain()
+
+    override suspend fun upsertRepayment(repayment: LoanRepayment) {
+        repaymentDao.upsert(repayment.toEntity(hlc.next()))
+        bus.notifyChanged()
+    }
+
+    override suspend fun deleteRepayment(id: String) {
+        repaymentDao.softDelete(id, hlc.next())
         bus.notifyChanged()
     }
 }
