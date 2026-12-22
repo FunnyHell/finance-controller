@@ -2,6 +2,9 @@
 # Общий TLS-шлюз для нескольких серверов на одной машине (Finance Controller, Daymark и другие).
 # Один nginx и один сертификат Let's Encrypt на IP или домен; у каждого приложения свой HTTPS-порт.
 # Порт 80 нужен только для проверки Let's Encrypt. Файл одинаков во всех репозиториях.
+# Если порт 80 занят своим веб-сервером, пусть он отдаёт /.well-known/acme-challenge/ из папки,
+# а путь к ней на хосте передаётся в ACME_DIR (запоминается для следующих запусков):
+#   ACME_DIR=/путь/к/папке bash setup.sh <IP или домен>
 #   bash gateway.sh <имя> <HTTPS-порт> <локальный порт приложения> <публичный IP или домен>
 set -euo pipefail
 
@@ -17,7 +20,12 @@ if [ -f "$dir/host" ] && [ "$(cat "$dir/host")" != "$host" ]; then
   echo "Используйте тот же адрес или удалите шлюз: (cd $dir && docker compose down -v); rm -rf $dir"
   exit 1
 fi
-if [ -z "$($DOCKER ps -q -f name='^edge-nginx$')" ] && ss -ltnH 2>/dev/null | awk '{print $4}' | grep -q ':80$'; then
+acme="${ACME_DIR:-$(cat "$dir/acme-dir" 2>/dev/null || true)}"
+if [ -n "$acme" ]; then
+  [[ $acme = /* ]] || { echo "ACME_DIR должен быть полным путём: $acme"; exit 1; }
+  mkdir -p "$acme"
+fi
+if [ -z "$acme" ] && [ -z "$($DOCKER ps -q -f name='^edge-nginx$')" ] && ss -ltnH 2>/dev/null | awk '{print $4}' | grep -q ':80$'; then
   echo "Порт 80 уже занят другой программой (например, nginx или caddy от Yearbook)."
   echo "Посмотреть: sudo ss -ltnp | grep ':80 '"
   echo "Для Yearbook: в его .env задайте COMPOSE_PROFILES= и YEARBOOK_BIND=127.0.0.1, выполните"
@@ -28,6 +36,12 @@ fi
 
 echo "$host" > "$dir/host"
 echo "$https $upstream" > "$dir/sites/$name"
+if [ -n "$acme" ]; then
+  echo "$acme" > "$dir/acme-dir"
+  printf 'ACME_VOLUME=%s\nHTTP_PORT=\n' "$acme" > "$dir/.env"
+else
+  rm -f "$dir/.env"
+fi
 
 cat > "$dir/nginx.sh" <<'EOF'
 #!/bin/sh
@@ -36,10 +50,12 @@ CONF=${CONF:-/etc/nginx/conf.d/default.conf}
 EDGE=${EDGE:-/etc/edge}
 CERT_DIR=${CERT_DIR:-/etc/letsencrypt/live/edge}
 ACME=${ACME:-/var/www/acme}
-HTTP_PORT=${HTTP_PORT:-80}
+HTTP_PORT=${HTTP_PORT-80} # пусто: порт 80 обслуживает другой веб-сервер
 
 write_config() {
-  cat > "$CONF" <<CFG
+  : > "$CONF"
+  if [ -n "$HTTP_PORT" ]; then
+    cat >> "$CONF" <<CFG
 server {
     listen $HTTP_PORT default_server;
     server_name _;
@@ -47,6 +63,7 @@ server {
     location / { return 404; }
 }
 CFG
+  fi
   # Пока сертификата нет, HTTPS-блоки не добавляются: nginx с ними не запустится.
   [ -f "$CERT_DIR/fullchain.pem" ] || return 0
   for site in "$EDGE"/sites/*; do
@@ -120,10 +137,12 @@ services:
     restart: unless-stopped
     network_mode: host
     entrypoint: ["sh", "/etc/edge/nginx.sh"]
+    environment:
+      HTTP_PORT: "${HTTP_PORT-80}"
     volumes:
       - .:/etc/edge:ro
       - letsencrypt:/etc/letsencrypt:ro
-      - acme:/var/www/acme:ro
+      - ${ACME_VOLUME:-acme}:/var/www/acme:ro
   certbot:
     image: certbot/certbot:latest # для сертификата на IP нужен certbot 5.4+
     container_name: edge-certbot
@@ -132,7 +151,7 @@ services:
     volumes:
       - .:/etc/edge:ro
       - letsencrypt:/etc/letsencrypt
-      - acme:/var/www/acme
+      - ${ACME_VOLUME:-acme}:/var/www/acme
 volumes:
   letsencrypt:
   acme:
