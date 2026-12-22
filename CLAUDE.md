@@ -20,7 +20,7 @@
 | `:core:network` | Wi-Fi P2P-синхронизация: привязка сокетов к Wi-Fi (`WifiNetworkBinder`, обход VPN), mDNS/UDP-поиск, Ktor-сервер, AES-256-GCM. |
 | `:core:designsystem` | Тема One UI (`OneUi`, squircle-формы), компоненты (`OneUiCard`, `PillButton`, `SelectableChip`, `StatusPill`, `SwitchRow`), базовый `MviViewModel`, **все UI-строки** (`values`, `values-ru`). |
 | `:feature:*` | `transactions` (быстрый ввод, формы), `sankey` (Canvas), `planning` (Главная, План, долги, аудит, экспорт), `widgets` (Glance, плитка, уведомления, напоминания). |
-| `:server` | JVM-сервер облачной синхронизации (Ktor + SQLite): ретранслятор строк LWW по HLC, payload — шифротекст. Docker-образ `ghcr.io/funnyhell/finance-controller-server`, развёртывание — `deploy/server`. |
+| `:server` | JVM-сервер облачной синхронизации (Ktor + SQLite): ретранслятор строк LWW по HLC, payload — шифротекст. Docker-образ `ghcr.io/funnyhell/finance-controller-server`, развёртывание — `deploy/kit`. |
 | `:app` | Адаптивная оболочка `AppShell`: bottom bar на телефоне, rail + master-detail на планшете. |
 
 ### Ключевые потоки
@@ -48,7 +48,7 @@
    * **При merge / push в `main`:** автоматическая сборка подписанного/релизного APK, генерация тега/версии и публикация готового `.apk` артефакта в **GitHub Releases** (без создания отдельных веток под артефакты).
 
 ### Как это устроено сейчас
-* Один workflow `.github/workflows/build.yml`: job `test` (unit-тесты `:core:domain:test testDebugUnitTest` + `assembleDebug`) на любой push в `main`/`dev`/`feat/**`/`fix/**` и на PR; job `release` только на push в `main`; job `server-image` после релиза публикует Docker-образ сервера в ghcr.io (`latest` + тег версии) и прикладывает `finance-controller-server-<тег>.tar.gz` к релизу; job `device` (эмулятор телефона и планшета) — на PR и вручную.
+* Один workflow `.github/workflows/build.yml`: job `test` (unit-тесты `:core:domain:test testDebugUnitTest` + `assembleDebug`) на любой push в `main`/`dev`/`feat/**`/`fix/**` и на PR; job `release` только на push в `main`; job `server-image` после релиза публикует Docker-образ сервера в ghcr.io (`latest` + тег версии) и прикладывает к релизу `finance-controller-server-<тег>.tar.gz` (образ для docker load) и `finance-controller-server-kit-<тег>.tar.gz` (комплект сервера); job `device` (эмулятор телефона и планшета) — на PR и вручную.
 * Релиз: тег `v<app.versionName>-<номер сборки>`, файл `finance-controller-<тег>.apk` в GitHub Releases. Базовая версия — `app.versionName` в `gradle.properties`, `versionCode` = `GITHUB_RUN_NUMBER`.
 * **Подпись:** секреты `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (старые `SIGNING_*` тоже принимаются). Без них job `release` падает намеренно: APK с временным ключом не встанет поверх установленного. Локально ключ берётся из `~/.android-keys/finance-controller-release.properties`. Файлы `*.jks`/`*.keystore` в git не коммитятся.
 * Локальная проверка перед merge: `./gradlew :core:domain:test testDebugUnitTest :app:assembleDebug :app:assembleRelease`.
@@ -56,7 +56,9 @@
 ### Облачная синхронизация
 * Клиент: `CloudSync` (`:core:network`) — тот же ключ сопряжения, что и Wi-Fi; хранилище на сервере = SHA-256(ключ), payload строк шифруется AES-256-GCM на устройстве, сервер видит только table/id/hlc/deleted. Адрес сервера — «Ещё» › Синхронизация. Курсор — серверный `seq`, хранится в `sync_cursors`.
 * Сервер: `POST /v1/sync` (Bearer = id хранилища), `GET /health`, `GET /version`; переменные `PORT`, `DATA_DIR`, `MAX_VAULTS`, `MAX_ROWS_PER_VAULT`. Протокол — `server/.../Protocol.kt` и `CloudSync.kt`, менять согласованно.
-* Автообновление: `deploy/server/docker-compose.yml` содержит контейнер-updater, раз в 5 минут тянет `latest` из ghcr.io (образ появляется только после релиза из `main`).
+* Транспорт: обычный HTTP без сертификатов, `http://<публичный IP>:8084` (решение владельца; идентификатор хранилища идёт открытым текстом, строки зашифрованы на устройстве). Приложение принимает `http://IP:порт` (`CloudSync.normalizeUrl`, `network_security_config.xml`). Шлюза nginx/certbot, режимов IP/домена, `HTTPS_PORT`, `ACME_DIR` и порта 80 больше нет. Порты проектов на одной машине: Finance 8084, Daymark 8083.
+* Комплект сервера: `deploy/kit` (`docker-compose.yml`, `setup.sh`, `.env`, `README.txt`), `python3 tools/make_server_kit.py` собирает `finance-controller-server-kit-<версия>.tar.gz`, он прикладывается к релизу (job `server-image`). Установка на сервере — распаковать и `bash setup.sh`, без аргументов и вопросов; скрипт ставит Docker, приводит старый `.env` (PUBLIC_HOST, BIND_ADDRESS=127.0.0.1, TRUST_PROXY) к новому виду, удаляет `~/edge-gateway`, печатает адрес с публичным IP и порт для проброса. Устроен так же, как у daymark и yearbook: менять согласованно. Пакет GHCR должен быть публичным: токен скрипт не спрашивает. Не добавлять `env_file` в compose: `PORT` из `.env` попал бы в контейнер и сломал проброс на 8080.
+* Автообновление: `deploy/kit/docker-compose.yml` содержит контейнер-updater, раз в 5 минут тянет `latest` из ghcr.io (образ появляется только после релиза из `main`).
 
 ## 4. Спецификация модуля: Займы и долги (Debts & Loans)
 Функционал учёта личных долгов (я дал в долг / я взял в долг):

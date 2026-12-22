@@ -331,9 +331,9 @@
     <string name="cloud_off">Облако выключено</string>
     <string name="cloud_syncing">Синхронизация…</string>
     <string name="cloud_server">Адрес сервера</string>
-    <string name="cloud_hint">Ваш собственный сервер синхронизации. Сначала свяжите устройства (код выше): тем же ключом шифруются данные, поэтому сервер видит только зашифрованные строки. Используйте https.</string>
+    <string name="cloud_hint">Ваш собственный сервер синхронизации. Сначала свяжите устройства (код выше): тем же ключом шифруются данные, поэтому сервер видит только зашифрованные строки. Соединение со своим сервером идёт по обычному http (http://IP:8084): идентификатор хранилища передаётся открытым текстом.</string>
     <string name="cloud_connect">Подключить</string>
     <string name="cloud_disconnect">Отключить</string>
     <string name="cloud_saved">Сервер сохранён</string>
-    <string name="cloud_url_invalid">Введите адрес вида https://sync.example.com</string>
+    <string name="cloud_url_invalid">Введите адрес вида http://203.0.113.10:8084</string>
 </resources>

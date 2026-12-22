@@ -95,6 +95,8 @@ class CloudSyncTest {
     @Test fun urlNormalization() {
         assertEquals("https://sync.example.com", CloudSync.normalizeUrl(" https://sync.example.com/ "))
         assertEquals("http://192.168.1.5:8080", CloudSync.normalizeUrl("http://192.168.1.5:8080"))
+        assertEquals("http://203.0.113.10:8084", CloudSync.normalizeUrl(" http://203.0.113.10:8084/ "))
+        assertEquals("http://[2001:db8::1]:8084", CloudSync.normalizeUrl("http://[2001:db8::1]:8084"))
         assertNull(CloudSync.normalizeUrl("ftp://example.com"))
         assertNull(CloudSync.normalizeUrl("example.com"))
         assertNull(CloudSync.normalizeUrl("https://user:pw@example.com"))
