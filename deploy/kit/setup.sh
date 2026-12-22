@@ -33,6 +33,8 @@ case "$port" in ""|8080|8081) port=$DEFAULT_PORT ;; esac
 put PORT "$port"
 put BIND_ADDRESS 0.0.0.0
 put DEPLOY_DIR "$(pwd)"  # sudo не сохраняет $PWD, поэтому путь записан явно
+put DEPLOY_UID "$(id -u)"
+put DEPLOY_GID "$(id -g)"
 chmod 600 .env
 mkdir -p data
 

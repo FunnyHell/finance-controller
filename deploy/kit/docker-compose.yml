@@ -10,6 +10,8 @@ services:
     image: ghcr.io/${GH_OWNER:-funnyhell}/finance-controller-server:${FINANCE_TAG:-latest}
     container_name: finance-sync
     restart: unless-stopped
+    # под тем же пользователем, что владеет ./data (его uid пишет setup.sh), иначе база не откроется
+    user: "${DEPLOY_UID:-1000}:${DEPLOY_GID:-1000}"
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-8084}:8080"   # внутри контейнера сервер всегда слушает 8080
     environment:
