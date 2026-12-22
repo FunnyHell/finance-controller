@@ -61,8 +61,8 @@ $DOCKER compose up -d --remove-orphans
 echo "== Жду ответа сервера"
 ok=""
 for _ in $(seq 45); do
-  # в образе нет curl: тот же запрос, что в HEALTHCHECK
-  if $DOCKER compose exec -T server bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /health HTTP/1.0\r\n\r\n" >&3; grep -q "200 OK" <&3' >/dev/null 2>&1; then ok=1; break; fi
+  # в образе нет curl: запрос руками через bash, с заголовком Host (Ktor без него отвечает ошибкой)
+  if $DOCKER compose exec -T server bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3; grep -q "200 OK" <&3' >/dev/null 2>&1; then ok=1; break; fi
   sleep 2
 done
 if [ -z "$ok" ]; then

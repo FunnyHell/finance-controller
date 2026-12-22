@@ -46,11 +46,11 @@ jobs:
           mkdir run && tar xzf dist/finance-controller-server-kit-ci.tar.gz -C run && cd run/finance-controller-server
           # .env времён HTTPS должен приводиться к новому виду
           printf 'GH_OWNER=funnyhell\nFINANCE_TAG=ci\nPUBLIC_HOST=203.0.113.1\nHTTPS_PORT=8444\nBIND_ADDRESS=127.0.0.1\nTRUST_PROXY=true\nPORT=8080\n' > .env
-          bash setup.sh
+          bash setup.sh || { docker compose logs --no-color server | head -30; exit 1; }
           if grep -E '^(PUBLIC_HOST|HTTPS_PORT|TRUST_PROXY)=' .env; then exit 1; fi
           grep -qx 'PORT=8084' .env && grep -qx 'BIND_ADDRESS=0.0.0.0' .env
           curl -fsS http://127.0.0.1:8084/health; echo
-          bash setup.sh   # повторный запуск ничего не ломает
+          bash setup.sh || { docker compose logs --no-color server | head -30; exit 1; }   # повторный запуск ничего не ломает
           curl -fsS http://127.0.0.1:8084/health; echo
           docker compose down -v
       - name: Сборка debug APK
