@@ -161,7 +161,7 @@ internal object SyncLimits {
 }
 
 /** Reads the whole stream, failing instead of exhausting memory when a peer sends too much. */
-private fun readBounded(input: java.io.InputStream): ByteArray {
+internal fun readBounded(input: java.io.InputStream): ByteArray {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(16 * 1024)
     while (true) {

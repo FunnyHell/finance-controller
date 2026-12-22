@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- Cloud sync through your own server (More › Sync › Cloud sync). It reuses the pairing key: rows are encrypted
+  on the device (AES-256-GCM), the server only relays them and never sees the content. Works over mobile data too.
+- New `:server` module (Ktor + SQLite) and a Docker image `ghcr.io/funnyhell/finance-controller-server`,
+  published with every release; `deploy/server` has a compose file with an updater that installs new releases automatically.
+
 ## 1.5.0
 
 - Debts & loans as a section of its own (Plan › Debts & loans on the phone, a detail tab on the tablet):

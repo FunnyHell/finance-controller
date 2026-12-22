@@ -114,3 +114,16 @@ installs over the old one without uninstalling.
 
 Keep the key safe and out of git (`*.jks` and `*.keystore` are ignored): an app signed with a different key cannot be
 updated and must be uninstalled first.
+
+## Cloud sync (optional)
+
+Besides Wi-Fi sync, devices can sync through your own server. Rows are encrypted on the device with the pairing key; the server only relays them (last-writer-wins by HLC).
+
+```bash
+# on the server (Docker): the folder deploy/server from this repo
+bash setup.sh        # starts the server + an updater that pulls new releases every 5 minutes
+curl http://localhost:8080/health
+```
+
+In the app: More › Sync › Cloud sync, enter the server address (put it behind HTTPS), pair devices first.
+The image is `ghcr.io/funnyhell/finance-controller-server`; every release also attaches `finance-controller-server-<tag>.tar.gz` (`docker load < …`).

@@ -1,0 +1,44 @@
+# Сервер облачной синхронизации Finance Controller. Исходники не нужны: образ берётся из GitHub.
+#   server  — сам сервер (образ публикует GitHub Actions при каждом релизе из main)
+#   updater — раз в 5 минут проверяет новый образ и перезапускает сервер, если он появился
+name: finance-sync
+
+services:
+  server:
+    image: ghcr.io/${GH_OWNER:-funnyhell}/finance-controller-server:latest
+    container_name: finance-sync
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      MAX_VAULTS: ${MAX_VAULTS:-1000}
+      MAX_ROWS_PER_VAULT: ${MAX_ROWS_PER_VAULT:-500000}
+    volumes:
+      - ./data:/data
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  updater:
+    image: docker:27-cli
+    container_name: finance-sync-updater
+    restart: unless-stopped
+    # путь внутри и снаружи совпадает, чтобы ./data означал папку на хосте; DEPLOY_DIR пишет setup.sh
+    working_dir: ${DEPLOY_DIR:?запустите setup.sh}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${DEPLOY_DIR}:${DEPLOY_DIR}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        # `up -d` пересоздаёт сервер только если скачан новый образ
+        while true; do
+          docker compose pull -q server && docker compose up -d server 2>&1 | grep -i recreat && \
+            echo "$$(date) обновлено до нового образа" && docker image prune -f >/dev/null
+          sleep 300
+        done
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Облачный сервер — собственный сервер владельца; он может стоять дома и работать по http в локальной сети.
+     Содержимое строк шифруется на устройстве (AES-256-GCM), но для интернета используйте https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

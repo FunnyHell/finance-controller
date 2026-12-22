@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="about">О приложении</string>
-    <string name="about_privacy">Все данные остаются на ваших устройствах: без аккаунтов, серверов и аналитики. База данных зашифрована ключом из Android Keystore.</string>
+    <string name="about_privacy">Все данные остаются на ваших устройствах: без аккаунтов и аналитики. Облачная синхронизация необязательна и идёт только на ваш собственный сервер; данные шифруются на устройстве. База данных зашифрована ключом из Android Keystore.</string>
     <string name="about_version">Версия %1$s</string>
     <string name="account_card">Карта</string>
     <string name="account_cash">Наличные</string>
@@ -263,7 +263,7 @@
     <string name="sync_scan_code">Сканировать код</string>
     <string name="sync_show_code">Показать код</string>
     <string name="sync_this_device">Это устройство: %1$s</string>
-    <string name="sync_title">Синхронизация · только Wi-Fi</string>
+    <string name="sync_title">Синхронизация · Wi-Fi и облако</string>
     <string name="sync_unpair">Отвязать</string>
     <string name="sync_wifi">Wi-Fi подключён</string>
     <string name="tab_audit">Аудит</string>
@@ -326,4 +326,14 @@
         <item quantity="many">Срок по займу через %1$d дней</item>
         <item quantity="other">Срок по займу через %1$d дня</item>
     </plurals>
+    <string name="cloud_title">Облачная синхронизация</string>
+    <string name="cloud_on">Облако включено</string>
+    <string name="cloud_off">Облако выключено</string>
+    <string name="cloud_syncing">Синхронизация…</string>
+    <string name="cloud_server">Адрес сервера</string>
+    <string name="cloud_hint">Ваш собственный сервер синхронизации. Сначала свяжите устройства (код выше): тем же ключом шифруются данные, поэтому сервер видит только зашифрованные строки. Используйте https.</string>
+    <string name="cloud_connect">Подключить</string>
+    <string name="cloud_disconnect">Отключить</string>
+    <string name="cloud_saved">Сервер сохранён</string>
+    <string name="cloud_url_invalid">Введите адрес вида https://sync.example.com</string>
 </resources>

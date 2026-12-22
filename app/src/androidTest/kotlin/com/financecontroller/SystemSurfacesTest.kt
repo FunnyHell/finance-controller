@@ -92,7 +92,7 @@ class SystemSurfacesTest {
         entry.addTransaction()(type = TransactionType.EXPENSE, amountMinor = 1_250_00, categoryId = "cat-groceries")
 
         val receivers = listOf(
-            SafeToSpendWidgetReceiver::class.java to "Safe to spend",
+            SafeToSpendWidgetReceiver::class.java to "Safe to spend|+ Expense", // the title shows on phones, the buttons on tablets
             RunwayWidgetReceiver::class.java to "Runway",
             AllocationWidgetReceiver::class.java to "Spent in",
             AgendaWidgetReceiver::class.java to "Next 30 days",
@@ -115,7 +115,7 @@ class SystemSurfacesTest {
         repeat(5) { page ->
             screenshot("widgets-page-${page + 1}")
             receivers.forEach { (_, marker) ->
-                if (device.hasObject(By.textContains(marker))) found.add(marker)
+                if (marker.split("|").any { device.hasObject(By.textContains(it)) }) found.add(marker)
             }
             // The launcher stays on the page it added last, so the earlier widgets are on the pages before it.
             device.swipe(device.displayWidth / 5, device.displayHeight / 2, device.displayWidth * 4 / 5, device.displayHeight / 2, 20)

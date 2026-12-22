@@ -42,6 +42,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,6 +108,7 @@ sealed interface MoreIntent {
     data object SyncNow : MoreIntent
     data class AcceptPairing(val payload: String) : MoreIntent
     data object Unpair : MoreIntent
+    data class SetCloudServer(val url: String?) : MoreIntent
 }
 
 sealed interface MoreEffect {
@@ -193,6 +197,10 @@ class MoreViewModel @Inject constructor(
                 emit(MoreEffect.MessageRes(if (accepted) Res.string.pairing_done else Res.string.pairing_invalid))
             }
             MoreIntent.Unpair -> sync.unpair()
+            is MoreIntent.SetCloudServer -> {
+                val accepted = sync.setCloudServer(intent.url)
+                emit(MoreEffect.MessageRes(if (accepted) (if (intent.url.isNullOrBlank()) Res.string.cloud_off else Res.string.cloud_saved) else Res.string.cloud_url_invalid))
+            }
         }
     }
 
@@ -302,6 +310,7 @@ fun MoreScreen(modifier: Modifier = Modifier, viewModel: MoreViewModel = hiltVie
             },
             onSyncNow = { viewModel.onIntent(MoreIntent.SyncNow) },
             onUnpair = { viewModel.onIntent(MoreIntent.Unpair) },
+            onCloudServer = { viewModel.onIntent(MoreIntent.SetCloudServer(it)) },
         )
 
         OneUiCard(Modifier.fillMaxWidth()) {
@@ -423,7 +432,14 @@ private fun AboutCard() {
 }
 
 @Composable
-private fun SyncCard(sync: SyncState, onShowQr: () -> Unit, onScan: () -> Unit, onSyncNow: () -> Unit, onUnpair: () -> Unit) {
+private fun SyncCard(
+    sync: SyncState,
+    onShowQr: () -> Unit,
+    onScan: () -> Unit,
+    onSyncNow: () -> Unit,
+    onUnpair: () -> Unit,
+    onCloudServer: (String?) -> Unit,
+) {
     OneUiCard(Modifier.fillMaxWidth()) {
         SectionTitle(stringResource(Res.string.sync_title))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -454,6 +470,45 @@ private fun SyncCard(sync: SyncState, onShowQr: () -> Unit, onScan: () -> Unit, 
             PillButton(stringResource(Res.string.sync_now), onSyncNow, Modifier.weight(1f), enabled = sync.paired)
             PillButton(stringResource(Res.string.sync_unpair), onUnpair, Modifier.weight(1f), filled = false, color = OneUi.Negative, enabled = sync.paired)
         }
+        VSpace(14.dp)
+        CloudSection(sync, onCloudServer)
+    }
+}
+
+@Composable
+private fun CloudSection(sync: SyncState, onCloudServer: (String?) -> Unit) {
+    var input by remember(sync.cloudUrl) { mutableStateOf(sync.cloudUrl.orEmpty()) }
+    SectionTitle(stringResource(Res.string.cloud_title))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusPill(
+            stringResource(if (sync.cloudUrl != null) Res.string.cloud_on else Res.string.cloud_off),
+            if (sync.cloudUrl != null) OneUi.Positive else OneUi.OnSurfaceDim,
+        )
+        if (sync.cloudSyncing) StatusPill(stringResource(Res.string.cloud_syncing), OneUi.Accent)
+    }
+    VSpace(8.dp)
+    OutlinedTextField(
+        value = input,
+        onValueChange = { input = it },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(stringResource(Res.string.cloud_server)) },
+        placeholder = { Text("https://sync.example.com") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+    )
+    Text(stringResource(Res.string.cloud_hint), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)
+    sync.cloudLastSyncMillis?.let {
+        Text(
+            stringResource(Res.string.sync_last, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it))),
+            style = MaterialTheme.typography.bodySmall,
+            color = OneUi.OnSurfaceDim,
+        )
+    }
+    sync.cloudMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim) }
+    VSpace(8.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton(stringResource(Res.string.cloud_connect), { onCloudServer(input) }, Modifier.weight(1f), enabled = input.isNotBlank() && input.trim() != sync.cloudUrl)
+        PillButton(stringResource(Res.string.cloud_disconnect), { onCloudServer(null) }, Modifier.weight(1f), filled = false, color = OneUi.Negative, enabled = sync.cloudUrl != null)
     }
 }
 
