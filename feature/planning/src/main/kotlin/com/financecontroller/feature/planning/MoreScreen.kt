@@ -493,7 +493,7 @@ private fun CloudSection(sync: SyncState, onCloudServer: (String?) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         label = { Text(stringResource(Res.string.cloud_server)) },
-        placeholder = { Text("https://sync.example.com") },
+        placeholder = { Text("http://203.0.113.10:8084") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
     )
     Text(stringResource(Res.string.cloud_hint), style = MaterialTheme.typography.bodySmall, color = OneUi.OnSurfaceDim)

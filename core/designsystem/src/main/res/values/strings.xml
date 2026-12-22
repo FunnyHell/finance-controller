@@ -329,9 +329,9 @@
     <string name="cloud_off">Cloud off</string>
     <string name="cloud_syncing">Syncing…</string>
     <string name="cloud_server">Server address</string>
-    <string name="cloud_hint">Your own sync server. Devices must be paired first (code above): the same key encrypts the data, so the server only sees encrypted rows. Use https.</string>
+    <string name="cloud_hint">Your own sync server. Devices must be paired first (code above): the same key encrypts the data, so the server only sees encrypted rows. The connection to your own server is plain http (http://IP:8084): the vault id travels unencrypted.</string>
     <string name="cloud_connect">Connect</string>
     <string name="cloud_disconnect">Disconnect</string>
     <string name="cloud_saved">Cloud server saved</string>
-    <string name="cloud_url_invalid">Enter an address like https://sync.example.com</string>
+    <string name="cloud_url_invalid">Enter an address like http://203.0.113.10:8084</string>
 </resources>
