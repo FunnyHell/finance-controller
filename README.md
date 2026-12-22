@@ -121,7 +121,8 @@ Besides Wi-Fi sync, devices can sync through your own server. Rows are encrypted
 
 ```bash
 # on the server (Docker): the folder deploy/server from this repo
-bash setup.sh        # starts the server + an updater that pulls new releases every 5 minutes
+bash setup.sh <public IP or domain>   # HTTPS on port 8444 + an updater that pulls new releases every 5 minutes
+# plain "bash setup.sh" keeps the server on http for the local network
 curl http://localhost:8080/health
 ```
 

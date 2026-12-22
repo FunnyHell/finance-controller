@@ -56,6 +56,7 @@
 ### Облачная синхронизация
 * Клиент: `CloudSync` (`:core:network`) — тот же ключ сопряжения, что и Wi-Fi; хранилище на сервере = SHA-256(ключ), payload строк шифруется AES-256-GCM на устройстве, сервер видит только table/id/hlc/deleted. Адрес сервера — «Ещё» › Синхронизация. Курсор — серверный `seq`, хранится в `sync_cursors`.
 * Сервер: `POST /v1/sync` (Bearer = id хранилища), `GET /health`, `GET /version`; переменные `PORT`, `DATA_DIR`, `MAX_VAULTS`, `MAX_ROWS_PER_VAULT`. Протокол — `server/.../Protocol.kt` и `CloudSync.kt`, менять согласованно.
+* HTTPS: `bash setup.sh <IP или домен>` вызывает `deploy/server/gateway.sh` (общий nginx + certbot в `~/edge-gateway`, порт 8444). Файл одинаков с репозиторием daymark, менять в обоих. Порты Daymark (8081/8445) не занимать. Приложение доверяет только системным CA: самоподписанный сертификат не подойдёт.
 * Автообновление: `deploy/server/docker-compose.yml` содержит контейнер-updater, раз в 5 минут тянет `latest` из ghcr.io (образ появляется только после релиза из `main`).
 
 ## 4. Спецификация модуля: Займы и долги (Debts & Loans)
