@@ -3,7 +3,7 @@
 #  - push / merge в main: те же проверки, затем подписанный релизный APK публикуется в GitHub Releases
 #    с тегом v<версия>-<номер сборки>. Отдельных веток под артефакты нет.
 #  - После релиза APK публикуется Docker-образ сервера облачной синхронизации (ghcr.io: latest и тег версии);
-#    архив образа прикладывается к релизу. Сервер на хосте сам подтягивает новый образ (deploy/server).
+#    архив образа прикладывается к релизу. Сервер на хосте сам подтягивает новый образ (deploy/kit); к релизу прикладывается и архив комплекта сервера.
 #  - Тесты на эмуляторе (телефон и планшет) запускаются на PR в main и вручную.
 #  - gradle/actions держим на v5: в v6 кэширование вынесено в проприетарный компонент с отдельной лицензией Gradle.
 name: Build
@@ -37,6 +37,22 @@ jobs:
         run: |
           ./gradlew :server:installDist --stacktrace
           docker build -t finance-sync-server:check server
+      - name: Комплект сервера (shellcheck, архив, установка из архива)
+        run: |
+          shellcheck deploy/kit/setup.sh
+          python3 tools/make_server_kit.py --out dist --version ci
+          for f in setup.sh docker-compose.yml .env README.txt; do tar tzf dist/finance-controller-server-kit-ci.tar.gz | grep -qx "finance-controller-server/$f"; done
+          docker tag finance-sync-server:check ghcr.io/funnyhell/finance-controller-server:ci
+          mkdir run && tar xzf dist/finance-controller-server-kit-ci.tar.gz -C run && cd run/finance-controller-server
+          # .env времён HTTPS должен приводиться к новому виду
+          printf 'GH_OWNER=funnyhell\nFINANCE_TAG=ci\nPUBLIC_HOST=203.0.113.1\nHTTPS_PORT=8444\nBIND_ADDRESS=127.0.0.1\nTRUST_PROXY=true\nPORT=8080\n' > .env
+          bash setup.sh
+          if grep -E '^(PUBLIC_HOST|HTTPS_PORT|TRUST_PROXY)=' .env; then exit 1; fi
+          grep -qx 'PORT=8084' .env && grep -qx 'BIND_ADDRESS=0.0.0.0' .env
+          curl -fsS http://127.0.0.1:8084/health; echo
+          bash setup.sh   # повторный запуск ничего не ломает
+          curl -fsS http://127.0.0.1:8084/health; echo
+          docker compose down -v
       - name: Сборка debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
       - uses: actions/upload-artifact@v7
@@ -205,8 +221,12 @@ jobs:
           outputs: type=docker,dest=server-image.tar
       - name: Упаковка архива
         run: gzip -9 server-image.tar && mv server-image.tar.gz finance-controller-server-${{ needs.release.outputs.tag }}.tar.gz
-      - name: Приложить архив к релизу
+      - name: Комплект сервера (распаковать и bash setup.sh)
+        run: python3 tools/make_server_kit.py --out . --version "${{ needs.release.outputs.tag }}"
+      - name: Приложить архивы к релизу
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.release.outputs.tag }}
-          files: finance-controller-server-${{ needs.release.outputs.tag }}.tar.gz
+          files: |
+            finance-controller-server-${{ needs.release.outputs.tag }}.tar.gz
+            finance-controller-server-kit-${{ needs.release.outputs.tag }}.tar.gz

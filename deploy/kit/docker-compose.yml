@@ -1,20 +1,22 @@
-# Сервер облачной синхронизации Finance Controller. Исходники не нужны: образ берётся из GitHub.
+# Сервер облачной синхронизации Finance Controller из готового образа: исходники не нужны.
+# Комплект собирает tools/make_server_kit.py.
 #   server  — сам сервер (образ публикует GitHub Actions при каждом релизе из main)
 #   updater — раз в 5 минут проверяет новый образ и перезапускает сервер, если он появился
+# Связь с приложением идёт по обычному HTTP: http://<публичный IP>:8084 (решение владельца).
 name: finance-sync
 
 services:
   server:
-    image: ghcr.io/${GH_OWNER:-funnyhell}/finance-controller-server:latest
+    image: ghcr.io/${GH_OWNER:-funnyhell}/finance-controller-server:${FINANCE_TAG:-latest}
     container_name: finance-sync
     restart: unless-stopped
     ports:
-      - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-8080}:8080"
+      - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-8084}:8080"   # внутри контейнера сервер всегда слушает 8080
     environment:
       MAX_VAULTS: ${MAX_VAULTS:-1000}
       MAX_ROWS_PER_VAULT: ${MAX_ROWS_PER_VAULT:-500000}
     volumes:
-      - ./data:/data
+      - ./data:/data                 # хранилища: эту папку нужно бэкапить
     mem_limit: 512m
     logging:
       driver: json-file
