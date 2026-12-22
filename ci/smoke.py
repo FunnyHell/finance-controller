@@ -124,7 +124,7 @@ def main():
     tap("Dashboard" if tablet else "Home")
     tap("+ Expense", pick="first")
     assert_alive("open quick entry")
-    for key in ["Digit 4", "Digit 5", "Digit 0", "Plus", "Digit 5", "Digit 0"]:
+    for key in ["4", "5", "0", "Plus", "5", "0"]:
         tap(key, wait=0.4)
     tap("Groceries", required=False)
     tap("Impulse / emotional spend", required=False)
@@ -136,7 +136,7 @@ def main():
     shot("04-after-expense")
 
     tap("+ Income", pick="first")
-    for key in ["Digit 9", "Digit 0", "Digit 0", "Digit 0"]:
+    for key in ["9", "0", "0", "0"]:
         tap(key, wait=0.4)
     tap("Save")
     time.sleep(2)

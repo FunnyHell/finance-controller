@@ -92,7 +92,7 @@ class SystemSurfacesTest {
         entry.addTransaction()(type = TransactionType.EXPENSE, amountMinor = 1_250_00, categoryId = "cat-groceries")
 
         val receivers = listOf(
-            SafeToSpendWidgetReceiver::class.java to "Safe to spend",
+            SafeToSpendWidgetReceiver::class.java to "+ Expense",
             RunwayWidgetReceiver::class.java to "Runway",
             AllocationWidgetReceiver::class.java to "Spent in",
             AgendaWidgetReceiver::class.java to "Next 30 days",
