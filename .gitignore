@@ -11,3 +11,7 @@ captures/
 keystore.properties
 *.jks.base64*
 __pycache__/
+
+# Комплект сервера: настоящий .env и данные в git не попадают
+deploy/kit/.env
+deploy/kit/data/

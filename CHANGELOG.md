@@ -1,11 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- The sync server no longer needs certificates: `deploy/kit` (compose with the server and an updater, `setup.sh`, `.env`, `README.txt`)
+  is built by `tools/make_server_kit.py` and attached to every release. On the server: unpack and run `bash setup.sh`
+  (no arguments or questions); the app connects to `http://<public IP>:8084`. The nginx/certbot gateway, `PUBLIC_HOST`,
+  `HTTPS_PORT` and the IP/domain modes are gone; an old `.env` is converted and `~/edge-gateway` is removed on the next `setup.sh`.
+
 ## 1.6.0
 
 - Cloud sync through your own server (More › Sync › Cloud sync). It reuses the pairing key: rows are encrypted
   on the device (AES-256-GCM), the server only relays them and never sees the content. Works over mobile data too.
 - New `:server` module (Ktor + SQLite) and a Docker image `ghcr.io/funnyhell/finance-controller-server`,
-  published with every release; `deploy/server` has a compose file with an updater that installs new releases automatically.
+  published with every release; `deploy/server` (since replaced by `deploy/kit`) has a compose file with an updater that installs new releases automatically.
 
 ## 1.5.0
 

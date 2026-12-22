@@ -120,11 +120,12 @@ updated and must be uninstalled first.
 Besides Wi-Fi sync, devices can sync through your own server. Rows are encrypted on the device with the pairing key; the server only relays them (last-writer-wins by HLC).
 
 ```bash
-# on the server (Docker): the folder deploy/server from this repo
-bash setup.sh <public IP or domain>   # HTTPS on port 8444 + an updater that pulls new releases every 5 minutes
-# plain "bash setup.sh" keeps the server on http for the local network
-curl http://localhost:8080/health
+# on the server (Linux, Docker is installed if missing): the kit from the GitHub Release
+tar xzf finance-controller-server-kit-<tag>.tar.gz && cd finance-controller-server
+bash setup.sh            # no arguments, no questions; prints http://<public IP>:8084 and the port to forward
 ```
 
-In the app: More › Sync › Cloud sync, enter the server address (put it behind HTTPS), pair devices first.
+The kit (`deploy/kit`, built by `python3 tools/make_server_kit.py`) needs no sources: it runs the published image plus an updater that pulls new releases every 5 minutes. Running `setup.sh` again is safe, data stays in `data/`; an `.env` from the HTTPS era is converted and the old `~/edge-gateway` is removed. Forward TCP port 8084 on the router; port 80 is not used.
+
+In the app: More › Sync › Cloud sync, enter `http://<public IP>:8084`, pair devices first. The connection is plain http without certificates (owner's decision): rows stay encrypted on the device, but the vault id (the server's "password") travels unencrypted.
 The image is `ghcr.io/funnyhell/finance-controller-server`; every release also attaches `finance-controller-server-<tag>.tar.gz` (`docker load < …`).

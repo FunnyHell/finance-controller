@@ -99,7 +99,7 @@ internal class CloudSync(
             MessageDigest.getInstance("SHA-256").digest("fcsync1/vault/".toByteArray(Charsets.US_ASCII) + key)
                 .joinToString("") { "%02x".format(it) }
 
-        /** Приводит введённый адрес к виду `https://host[:port][/path]` без хвостового слэша; null, если это не http(s)-адрес. */
+        /** Приводит введённый адрес к виду `http(s)://host[:port][/path]` (сервер владельца работает по `http://IP:8084`) без хвостового слэша; null, если это не http(s)-адрес. */
         fun normalizeUrl(input: String?): String? {
             val trimmed = input?.trim()?.trimEnd('/') ?: return null
             if (trimmed.isEmpty()) return null
