@@ -46,13 +46,14 @@ class SyncEngine @Inject constructor(
     private val hlc: HlcSource,
     private val secrets: SyncSecretStore,
     private val bus: DataChangeBus,
+    private val cloudSettings: CloudSettings,
 ) : SyncController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cursors = context.getSharedPreferences("sync_cursors", Context.MODE_PRIVATE)
     private val deviceName: String = Build.MODEL ?: "Android"
 
-    private val _state = MutableStateFlow(SyncState(paired = secrets.key() != null))
+    private val _state = MutableStateFlow(SyncState(paired = secrets.key() != null, cloudUrl = cloudSettings.url()))
     override val state: StateFlow<SyncState> = _state.asStateFlow()
 
     private val syncMutex = Mutex()
@@ -60,17 +61,89 @@ class SyncEngine @Inject constructor(
     private val client = SyncClient { socket -> binder.bind(socket) }
     private val discovery = PeerDiscovery(context, binder, hlc.nodeId, deviceName)
 
+    private val cloudMutex = Mutex()
+    private val cloud = CloudSync(
+        store,
+        hlc,
+        object : CursorStore {
+            override fun get(key: String): String? = cursors.getString(key, null)
+            override fun put(key: String, value: String) = cursors.edit().putString(key, value).apply()
+        },
+        ::cloudPost,
+    )
+
     private var runtime: Job? = null
+    private var cloudJob: Job? = null
     private var foreground = false
 
     override fun start() {
         foreground = true
         startRuntime()
+        startCloud()
     }
 
     override fun stop() {
         foreground = false
         stopRuntime()
+        stopCloud()
+    }
+
+    /** Облако синхронизируется, пока приложение открыто: сразу, после правок и раз в несколько минут. */
+    @OptIn(FlowPreview::class)
+    @Synchronized
+    private fun startCloud() {
+        if (cloudJob != null) return
+        cloudJob = scope.launch {
+            launch { bus.events.debounce(WRITE_DEBOUNCE_MS).collect { cloudExchange() } }
+            launch {
+                while (true) {
+                    cloudExchange()
+                    delay(CLOUD_POLL_MS)
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun stopCloud() {
+        cloudJob?.cancel()
+        cloudJob = null
+    }
+
+    override fun setCloudServer(url: String?): Boolean {
+        val normalized = if (url.isNullOrBlank()) null else CloudSync.normalizeUrl(url) ?: return false
+        cloudSettings.setUrl(normalized)
+        cloud.reset()
+        _state.update { it.copy(cloudUrl = normalized, cloudLastSyncMillis = null, cloudMessage = null) }
+        if (normalized != null) scope.launch { cloudExchange() }
+        return true
+    }
+
+    /** Null, когда облако не настроено. */
+    private suspend fun cloudExchange(): SyncReport? = withContext(Dispatchers.IO) {
+        val url = cloudSettings.url() ?: return@withContext null
+        cloudMutex.withLock {
+            val key = secrets.key()
+            if (key == null) {
+                return@withLock SyncReport(0, 0, 0, "Not paired").also { report -> _state.update { it.copy(cloudMessage = report.error) } }
+            }
+            _state.update { it.copy(cloudSyncing = true) }
+            val report = try {
+                cloud.exchange(url, key)
+            } catch (failure: kotlinx.coroutines.CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                SyncReport(0, 0, 0, failure.message ?: failure.javaClass.simpleName)
+            }
+            _state.update {
+                it.copy(
+                    cloudSyncing = false,
+                    cloudLastSyncMillis = if (report.error == null || report.peersReached > 0) System.currentTimeMillis() else it.cloudLastSyncMillis,
+                    cloudMessage = report.error ?: "Synced: sent ${report.sent}, received ${report.received}",
+                )
+            }
+            report
+        }
     }
 
     @OptIn(FlowPreview::class)
@@ -128,7 +201,21 @@ class SyncEngine @Inject constructor(
 
     /** Manual sync: when no device is known yet it searches briefly before giving up. */
     override suspend fun syncNow(): SyncReport {
-        if (runtime != null && secrets.key() != null && discovery.peers.value.isEmpty()) {
+        val cloudReport = cloudExchange()
+        val lan = lanSyncNow(search = cloudReport == null)
+        if (cloudReport == null) return lan
+        // Без пиров в Wi-Fi-сети при рабочем облаке ошибка «нет пира» не нужна.
+        val lanError = if (lan.peersReached == 0) null else lan.error
+        return SyncReport(
+            peersReached = lan.peersReached + if (cloudReport.error == null) 1 else 0,
+            sent = lan.sent + cloudReport.sent,
+            received = lan.received + cloudReport.received,
+            error = cloudReport.error ?: lanError,
+        )
+    }
+
+    private suspend fun lanSyncNow(search: Boolean): SyncReport {
+        if (search && runtime != null && secrets.key() != null && discovery.peers.value.isEmpty()) {
             discovery.browse()
             withTimeoutOrNull(MANUAL_SEARCH_MS) { discovery.peers.first { it.isNotEmpty() } }
         }
@@ -243,7 +330,8 @@ class SyncEngine @Inject constructor(
 
     private fun onPairingChanged() {
         cursors.edit().clear().apply()
-        _state.update { it.copy(paired = secrets.key() != null, lastMessage = null) }
+        _state.update { it.copy(paired = secrets.key() != null, lastMessage = null, cloudLastSyncMillis = null, cloudMessage = null) }
+        if (secrets.key() != null) scope.launch { cloudExchange() }
         if (runtime != null) {
             stopRuntime()
             if (foreground) startRuntime()
@@ -263,5 +351,6 @@ class SyncEngine @Inject constructor(
         const val PAIRING_PREFIX = "fcsync1:"
         const val WRITE_DEBOUNCE_MS = 1_500L
         const val MANUAL_SEARCH_MS = 10_000L
+        const val CLOUD_POLL_MS = 5 * 60_000L
     }
 }

@@ -38,6 +38,11 @@ data class SyncState(
     val peers: List<PeerInfo> = emptyList(),
     val lastSyncMillis: Long? = null,
     val lastMessage: String? = null,
+    /** Адрес облачного сервера синхронизации; null — облако не настроено. */
+    val cloudUrl: String? = null,
+    val cloudSyncing: Boolean = false,
+    val cloudLastSyncMillis: Long? = null,
+    val cloudMessage: String? = null,
 )
 
 data class SyncReport(val peersReached: Int, val sent: Int, val received: Int, val error: String? = null)
@@ -54,4 +59,10 @@ interface SyncController {
     /** Stores the key scanned from the other device. False when the payload is not a pairing code. */
     fun acceptPairing(payload: String): Boolean
     fun unpair()
+
+    /**
+     * Включает облачную синхронизацию через сервер по адресу [url] (null или пустая строка — выключает).
+     * Использует тот же ключ сопряжения, что и Wi-Fi. False, если адрес не похож на http(s)-адрес.
+     */
+    fun setCloudServer(url: String?): Boolean
 }

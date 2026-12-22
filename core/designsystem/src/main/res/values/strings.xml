@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="about">About</string>
-    <string name="about_privacy">All data stays on your devices: no accounts, no servers, no analytics. The database is encrypted with a key kept in the Android Keystore.</string>
+    <string name="about_privacy">All data stays on your devices: no accounts, no analytics. Cloud sync is optional and goes only to a server you set up yourself; the data is encrypted on the device. The database is encrypted with a key kept in the Android Keystore.</string>
     <string name="about_version">Version %1$s</string>
     <string name="account_card">Card</string>
     <string name="account_cash">Cash</string>
@@ -263,7 +263,7 @@
     <string name="sync_scan_code">Scan code</string>
     <string name="sync_show_code">Show code</string>
     <string name="sync_this_device">This device: %1$s</string>
-    <string name="sync_title">Local sync · Wi-Fi only</string>
+    <string name="sync_title">Sync · Wi-Fi and cloud</string>
     <string name="sync_unpair">Unpair</string>
     <string name="sync_wifi">Wi-Fi bound</string>
     <string name="tab_audit">Audit</string>
@@ -324,4 +324,14 @@
         <item quantity="one">Loan due in %1$d day</item>
         <item quantity="other">Loan due in %1$d days</item>
     </plurals>
+    <string name="cloud_title">Cloud sync</string>
+    <string name="cloud_on">Cloud on</string>
+    <string name="cloud_off">Cloud off</string>
+    <string name="cloud_syncing">Syncing…</string>
+    <string name="cloud_server">Server address</string>
+    <string name="cloud_hint">Your own sync server. Devices must be paired first (code above): the same key encrypts the data, so the server only sees encrypted rows. Use https.</string>
+    <string name="cloud_connect">Connect</string>
+    <string name="cloud_disconnect">Disconnect</string>
+    <string name="cloud_saved">Cloud server saved</string>
+    <string name="cloud_url_invalid">Enter an address like https://sync.example.com</string>
 </resources>
